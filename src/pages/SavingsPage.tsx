@@ -8,18 +8,16 @@ import { format, parseISO } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
 
 export default function SavingsPage() {
-  const { data, getExpensesForMonth } = useFinance();
+  const { categories, getExpensesForMonth } = useFinance();
   const navigate = useNavigate();
   const months = getMonthsList(6).reverse();
 
-  // Monthly totals
   const monthlyData = months.map(m => {
     const total = getExpensesForMonth(m).reduce((s, e) => s + e.amount, 0);
     const label = format(parseISO(m + '-01'), 'MMM', { locale: ptBR });
     return { month: m, label, total };
   });
 
-  // Current vs previous
   const currentMonth = getCurrentMonth();
   const prevMonth = getPreviousMonth(currentMonth);
   const currentTotal = getExpensesForMonth(currentMonth).reduce((s, e) => s + e.amount, 0);
@@ -27,17 +25,16 @@ export default function SavingsPage() {
   const diff = prevTotal - currentTotal;
   const isEconomy = diff >= 0;
 
-  // Accumulated savings (only reductions)
+  // Accumulated savings (only reductions, never negative)
   let accumulated = 0;
   for (let i = 1; i < monthlyData.length; i++) {
     const saving = monthlyData[i - 1].total - monthlyData[i].total;
     if (saving > 0) accumulated += saving;
   }
 
-  // By category comparison
-  const categoryComparison = data.categories.map(cat => {
-    const cur = getExpensesForMonth(currentMonth).filter(e => e.categoryId === cat.id).reduce((s, e) => s + e.amount, 0);
-    const prev = getExpensesForMonth(prevMonth).filter(e => e.categoryId === cat.id).reduce((s, e) => s + e.amount, 0);
+  const categoryComparison = categories.map(cat => {
+    const cur = getExpensesForMonth(currentMonth).filter(e => e.category_id === cat.id).reduce((s, e) => s + e.amount, 0);
+    const prev = getExpensesForMonth(prevMonth).filter(e => e.category_id === cat.id).reduce((s, e) => s + e.amount, 0);
     return { ...cat, current: cur, previous: prev, diff: prev - cur };
   }).filter(c => c.current > 0 || c.previous > 0);
 
@@ -68,6 +65,7 @@ export default function SavingsPage() {
       <Card className="p-4 bg-economy-soft">
         <p className="text-xs text-muted-foreground">Economia acumulada desde o início</p>
         <p className="text-xl font-bold text-economy mt-1">{formatCurrency(accumulated)}</p>
+        <p className="text-xs text-muted-foreground mt-0.5">Soma de todos os meses com redução real de gastos</p>
       </Card>
 
       {/* Trend chart */}

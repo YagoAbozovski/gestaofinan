@@ -1,56 +1,76 @@
-import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useFinance } from '@/contexts/FinanceContext';
+import { useAuth } from '@/contexts/AuthContext';
 import { formatCurrency, getCurrentMonth, formatMonth } from '@/lib/finance-utils';
-import { Plus, CreditCard, CalendarClock, Wallet, ArrowRight } from 'lucide-react';
+import { Plus, CreditCard, CalendarClock, Wallet } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 
 export default function HomePage() {
-  const { data, getExpensesForMonth } = useFinance();
+  const { account, recurringBills, cards, expenses, categories, getExpensesForMonth } = useFinance();
+  const { profile } = useAuth();
   const navigate = useNavigate();
   const currentMonth = getCurrentMonth();
   const monthExpenses = getExpensesForMonth(currentMonth);
   const totalSpent = monthExpenses.reduce((s, e) => s + e.amount, 0);
   const now = new Date();
 
-  // Upcoming bills (next 7 days)
-  const upcomingBills = data.recurringBills
+  // Upcoming recurring bills (next 7 days, not yet paid this month)
+  const upcomingBills = recurringBills
     .filter(b => {
-      const daysUntil = b.dueDay - now.getDate();
-      return daysUntil >= 0 && daysUntil <= 7 && b.paidMonth !== currentMonth;
+      const daysUntil = b.due_day - now.getDate();
+      return daysUntil >= 0 && daysUntil <= 7 && !b.paidMonths.includes(currentMonth);
     })
-    .sort((a, b) => a.dueDay - b.dueDay);
+    .sort((a, b) => a.due_day - b.due_day);
+
+  // All unpaid recurring bills total (for future balance)
+  const futureRecurringTotal = recurringBills
+    .filter(b => !b.paidMonths.includes(currentMonth))
+    .reduce((s, b) => s + b.amount, 0);
+
+  // Future installments (months ahead)
+  const nextMonths = [1, 2, 3].map(n => {
+    const d = new Date();
+    d.setMonth(d.getMonth() + n);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+  });
+  const futureInstallmentsTotal = expenses
+    .filter(e => nextMonths.some(m => e.date.startsWith(m)) && e.installment_group_id)
+    .reduce((s, e) => s + e.amount, 0);
 
   // Upcoming card due dates
-  const upcomingCards = data.cards
+  const upcomingCards = cards
     .filter(c => {
-      const daysUntil = c.dueDay - now.getDate();
+      const daysUntil = c.due_day - now.getDate();
       return daysUntil >= 0 && daysUntil <= 10;
     })
-    .sort((a, b) => a.dueDay - b.dueDay);
+    .sort((a, b) => a.due_day - b.due_day);
 
-  const totalUpcoming = upcomingBills.reduce((s, b) => s + b.amount, 0);
-  const remaining = data.monthlyBalance - totalSpent;
+  const totalUpcoming = futureRecurringTotal + futureInstallmentsTotal;
+  const remaining = (account?.monthly_balance ?? 0) - totalSpent - totalUpcoming;
 
   return (
     <div className="space-y-5 animate-fade-in">
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>
-          <p className="text-sm text-muted-foreground">Olá, {data.userName} 👋</p>
+          <p className="text-sm text-muted-foreground">Olá, {profile?.name || 'Usuário'} 👋</p>
           <h1 className="text-xl font-bold capitalize">{formatMonth(currentMonth)}</h1>
         </div>
       </div>
 
       {/* Balance Card */}
       <Card className="p-5 bg-primary text-primary-foreground">
-        <p className="text-sm opacity-80">Saldo do mês</p>
+        <p className="text-sm opacity-80">Saldo restante após pagamentos</p>
         <p className="text-3xl font-bold mt-1">{formatCurrency(remaining)}</p>
-        <div className="flex items-center gap-4 mt-3 text-sm opacity-80">
-          <span>Renda: {formatCurrency(data.monthlyBalance)}</span>
+        <div className="flex items-center gap-3 mt-3 text-sm opacity-80 flex-wrap">
+          <span>Renda: {formatCurrency(account?.monthly_balance ?? 0)}</span>
           <span>•</span>
           <span>Gasto: {formatCurrency(totalSpent)}</span>
+          {totalUpcoming > 0 && <>
+            <span>•</span>
+            <span>A pagar: {formatCurrency(totalUpcoming)}</span>
+          </>}
         </div>
       </Card>
 
@@ -85,7 +105,7 @@ export default function HomePage() {
                   </div>
                   <div>
                     <p className="text-sm font-medium">{bill.name}</p>
-                    <p className="text-xs text-muted-foreground">Dia {bill.dueDay}</p>
+                    <p className="text-xs text-muted-foreground">Dia {bill.due_day}</p>
                   </div>
                 </div>
                 <p className="text-sm font-semibold">{formatCurrency(bill.amount)}</p>
@@ -99,10 +119,9 @@ export default function HomePage() {
                   </div>
                   <div>
                     <p className="text-sm font-medium">{card.name}</p>
-                    <p className="text-xs text-muted-foreground">Fatura dia {card.dueDay}</p>
+                    <p className="text-xs text-muted-foreground">Fatura dia {card.due_day}</p>
                   </div>
                 </div>
-                <ArrowRight className="h-4 w-4 text-muted-foreground" />
               </Card>
             ))}
           </div>
@@ -117,8 +136,8 @@ export default function HomePage() {
             <button onClick={() => navigate('/summary')} className="text-xs text-primary font-medium">Ver todos</button>
           </div>
           <div className="space-y-2">
-            {monthExpenses.slice(-5).reverse().map(exp => {
-              const cat = data.categories.find(c => c.id === exp.categoryId);
+            {monthExpenses.slice(0, 5).map(exp => {
+              const cat = categories.find(c => c.id === exp.category_id);
               return (
                 <Card key={exp.id} className="p-3 flex items-center justify-between">
                   <div>

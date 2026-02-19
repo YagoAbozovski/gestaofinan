@@ -1,111 +1,257 @@
-import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
-import { AppData, CreditCard, Category, RecurringBill, Expense, CaixinhaDeposit, DEFAULT_CATEGORIES } from '@/types/finance';
+import React, { createContext, useContext, useEffect, useState, useCallback } from 'react';
+import { supabase } from '@/integrations/supabase/client';
+import { useAuth } from '@/contexts/AuthContext';
+import { DEFAULT_CATEGORIES } from '@/types/finance';
 
-const STORAGE_KEY = 'finapp-data';
-
-const defaultData: AppData = {
-  cards: [],
-  categories: DEFAULT_CATEGORIES,
-  recurringBills: [],
-  expenses: [],
-  caixinhaDeposits: [],
-  monthlyBalance: 0,
-  userName: 'Usuário',
-};
-
-function loadData(): AppData {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (raw) return { ...defaultData, ...JSON.parse(raw) };
-  } catch {}
-  return defaultData;
+// ---- Types ----
+export interface Card {
+  id: string;
+  name: string;
+  card_limit: number;
+  due_day: number;
 }
 
-function saveData(data: AppData) {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+export interface Category {
+  id: string;
+  name: string;
+  icon: string;
+  color: string;
 }
 
-function genId() {
-  return Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+export interface RecurringBill {
+  id: string;
+  name: string;
+  amount: number;
+  due_day: number;
+  paidMonths: string[]; // YYYY-MM
+}
+
+export interface Expense {
+  id: string;
+  date: string;
+  description: string;
+  amount: number;
+  payment_method: string;
+  card_id: string | null;
+  category_id: string;
+  created_by: string;
+  installment_group_id: string | null;
+  installment_number: number | null;
+  installment_total: number | null;
+}
+
+export interface CaixinhaDeposit {
+  id: string;
+  date: string;
+  amount: number;
+  type: 'deposit' | 'yield';
+}
+
+export interface SharedAccount {
+  id: string;
+  name: string;
+  monthly_balance: number;
+  invite_code: string;
 }
 
 interface FinanceContextType {
-  data: AppData;
+  account: SharedAccount | null;
+  cards: Card[];
+  categories: Category[];
+  recurringBills: RecurringBill[];
+  expenses: Expense[];
+  caixinhaDeposits: CaixinhaDeposit[];
+  loading: boolean;
   // Cards
-  addCard: (card: Omit<CreditCard, 'id'>) => void;
-  updateCard: (card: CreditCard) => void;
-  deleteCard: (id: string) => void;
+  addCard: (c: Omit<Card, 'id'>) => Promise<void>;
+  deleteCard: (id: string) => Promise<void>;
   // Categories
-  addCategory: (cat: Omit<Category, 'id'>) => void;
-  updateCategory: (cat: Category) => void;
-  deleteCategory: (id: string) => void;
-  // Recurring
-  addRecurringBill: (bill: Omit<RecurringBill, 'id'>) => void;
-  updateRecurringBill: (bill: RecurringBill) => void;
-  deleteRecurringBill: (id: string) => void;
-  markBillPaid: (id: string, month: string) => void;
+  addCategory: (c: Omit<Category, 'id'>) => Promise<void>;
+  deleteCategory: (id: string) => Promise<void>;
+  // Bills
+  addRecurringBill: (b: { name: string; amount: number; due_day: number }) => Promise<void>;
+  deleteRecurringBill: (id: string) => Promise<void>;
+  markBillPaid: (id: string, month: string) => Promise<void>;
+  unmarkBillPaid: (id: string, month: string) => Promise<void>;
   // Expenses
-  addExpense: (exp: Omit<Expense, 'id' | 'createdAt' | 'createdBy'>) => void;
-  deleteExpense: (id: string) => void;
+  addExpense: (exp: {
+    date: string;
+    description: string;
+    amount: number;
+    payment_method: string;
+    card_id?: string;
+    category_id: string;
+    installments?: number;
+  }) => Promise<void>;
+  deleteExpense: (id: string) => Promise<void>;
   // Caixinha
-  addCaixinhaDeposit: (amount: number) => void;
-  // Settings
-  setMonthlyBalance: (val: number) => void;
-  setUserName: (name: string) => void;
+  addCaixinhaDeposit: (amount: number) => Promise<void>;
+  // Account
+  updateMonthlyBalance: (val: number) => Promise<void>;
   // Helpers
   getExpensesForMonth: (month: string) => Expense[];
   getCaixinhaSaldo: () => { total: number; deposited: number; yields: number };
+  refresh: () => Promise<void>;
 }
 
 const FinanceContext = createContext<FinanceContextType | null>(null);
 
 export function FinanceProvider({ children }: { children: React.ReactNode }) {
-  const [data, setData] = useState<AppData>(loadData);
+  const { user, profile } = useAuth();
+  const accountId = profile?.account_id;
 
-  useEffect(() => { saveData(data); }, [data]);
+  const [account, setAccount] = useState<SharedAccount | null>(null);
+  const [cards, setCards] = useState<Card[]>([]);
+  const [categories, setCategories] = useState<Category[]>([]);
+  const [recurringBills, setRecurringBills] = useState<RecurringBill[]>([]);
+  const [expenses, setExpenses] = useState<Expense[]>([]);
+  const [caixinhaDeposits, setCaixinhaDeposits] = useState<CaixinhaDeposit[]>([]);
+  const [loading, setLoading] = useState(true);
 
-  const update = useCallback((fn: (d: AppData) => AppData) => {
-    setData(prev => fn(prev));
-  }, []);
+  const loadAll = useCallback(async () => {
+    if (!accountId) { setLoading(false); return; }
+    setLoading(true);
+    const [
+      { data: accData },
+      { data: cardsData },
+      { data: catsData },
+      { data: billsData },
+      { data: paymentsData },
+      { data: expData },
+      { data: caixData },
+    ] = await Promise.all([
+      supabase.from('shared_accounts').select('*').eq('id', accountId).single(),
+      supabase.from('cards').select('*').eq('account_id', accountId).order('created_at'),
+      supabase.from('categories').select('*').eq('account_id', accountId).order('name'),
+      supabase.from('recurring_bills').select('*').eq('account_id', accountId).order('due_day'),
+      supabase.from('bill_payments').select('*'),
+      supabase.from('expenses').select('*').eq('account_id', accountId).order('date', { ascending: false }),
+      supabase.from('caixinha_deposits').select('*').eq('account_id', accountId).order('date', { ascending: false }),
+    ]);
 
-  const addCard = (card: Omit<CreditCard, 'id'>) => update(d => ({ ...d, cards: [...d.cards, { ...card, id: genId() }] }));
-  const updateCard = (card: CreditCard) => update(d => ({ ...d, cards: d.cards.map(c => c.id === card.id ? card : c) }));
-  const deleteCard = (id: string) => update(d => ({ ...d, cards: d.cards.filter(c => c.id !== id) }));
+    if (accData) setAccount(accData as SharedAccount);
+    if (cardsData) setCards(cardsData as Card[]);
+    if (catsData) setCategories(catsData as Category[]);
+    if (billsData && paymentsData) {
+      const bills = (billsData as any[]).map(b => ({
+        ...b,
+        paidMonths: paymentsData.filter((p: any) => p.bill_id === b.id).map((p: any) => p.paid_month),
+      }));
+      setRecurringBills(bills);
+    }
+    if (expData) setExpenses(expData as Expense[]);
+    if (caixData) setCaixinhaDeposits(caixData as CaixinhaDeposit[]);
+    setLoading(false);
+  }, [accountId]);
 
-  const addCategory = (cat: Omit<Category, 'id'>) => update(d => ({ ...d, categories: [...d.categories, { ...cat, id: genId() }] }));
-  const updateCategory = (cat: Category) => update(d => ({ ...d, categories: d.categories.map(c => c.id === cat.id ? cat : c) }));
-  const deleteCategory = (id: string) => update(d => ({ ...d, categories: d.categories.filter(c => c.id !== id) }));
+  useEffect(() => { loadAll(); }, [loadAll]);
 
-  const addRecurringBill = (bill: Omit<RecurringBill, 'id'>) => update(d => ({ ...d, recurringBills: [...d.recurringBills, { ...bill, id: genId() }] }));
-  const updateRecurringBill = (bill: RecurringBill) => update(d => ({ ...d, recurringBills: d.recurringBills.map(b => b.id === bill.id ? bill : b) }));
-  const deleteRecurringBill = (id: string) => update(d => ({ ...d, recurringBills: d.recurringBills.filter(b => b.id !== id) }));
-  const markBillPaid = (id: string, month: string) => update(d => ({
-    ...d,
-    recurringBills: d.recurringBills.map(b => b.id === id ? { ...b, paid: true, paidMonth: month } : b),
-  }));
+  // Cards
+  const addCard = async (c: Omit<Card, 'id'>) => {
+    if (!accountId) return;
+    await supabase.from('cards').insert({ ...c, account_id: accountId });
+    await loadAll();
+  };
+  const deleteCard = async (id: string) => {
+    await supabase.from('cards').delete().eq('id', id);
+    await loadAll();
+  };
 
-  const addExpense = (exp: Omit<Expense, 'id' | 'createdAt' | 'createdBy'>) => update(d => ({
-    ...d,
-    expenses: [...d.expenses, { ...exp, id: genId(), createdAt: new Date().toISOString(), createdBy: d.userName }],
-  }));
-  const deleteExpense = (id: string) => update(d => ({ ...d, expenses: d.expenses.filter(e => e.id !== id) }));
+  // Categories
+  const addCategory = async (c: Omit<Category, 'id'>) => {
+    if (!accountId) return;
+    await supabase.from('categories').insert({ ...c, account_id: accountId });
+    await loadAll();
+  };
+  const deleteCategory = async (id: string) => {
+    await supabase.from('categories').delete().eq('id', id);
+    await loadAll();
+  };
 
-  const addCaixinhaDeposit = (amount: number) => update(d => ({
-    ...d,
-    caixinhaDeposits: [...d.caixinhaDeposits, { id: genId(), date: new Date().toISOString(), amount, type: 'deposit' as const }],
-  }));
+  // Recurring bills
+  const addRecurringBill = async (b: { name: string; amount: number; due_day: number }) => {
+    if (!accountId) return;
+    await supabase.from('recurring_bills').insert({ ...b, account_id: accountId });
+    await loadAll();
+  };
+  const deleteRecurringBill = async (id: string) => {
+    await supabase.from('recurring_bills').delete().eq('id', id);
+    await loadAll();
+  };
+  const markBillPaid = async (id: string, month: string) => {
+    await supabase.from('bill_payments').upsert({ bill_id: id, paid_month: month });
+    await loadAll();
+  };
+  const unmarkBillPaid = async (id: string, month: string) => {
+    await supabase.from('bill_payments').delete().eq('bill_id', id).eq('paid_month', month);
+    await loadAll();
+  };
 
-  const setMonthlyBalance = (val: number) => update(d => ({ ...d, monthlyBalance: val }));
-  const setUserName = (name: string) => update(d => ({ ...d, userName: name }));
+  // Expenses
+  const addExpense = async (exp: {
+    date: string;
+    description: string;
+    amount: number;
+    payment_method: string;
+    card_id?: string;
+    category_id: string;
+    installments?: number;
+  }) => {
+    if (!accountId || !user) return;
+    const { installments, ...base } = exp;
+    const n = installments && installments > 1 ? installments : 1;
+    const groupId = n > 1 ? crypto.randomUUID() : null;
 
+    const rows = Array.from({ length: n }, (_, i) => {
+      const d = new Date(base.date + 'T12:00:00');
+      d.setMonth(d.getMonth() + i);
+      const dateStr = d.toISOString().split('T')[0];
+      return {
+        account_id: accountId,
+        created_by: user.id,
+        date: dateStr,
+        description: n > 1 ? `${base.description} (${i + 1}/${n})` : base.description,
+        amount: base.amount,
+        payment_method: base.payment_method,
+        card_id: base.card_id || null,
+        category_id: base.category_id,
+        installment_group_id: groupId,
+        installment_number: n > 1 ? i + 1 : null,
+        installment_total: n > 1 ? n : null,
+      };
+    });
+
+    await supabase.from('expenses').insert(rows);
+    await loadAll();
+  };
+
+  const deleteExpense = async (id: string) => {
+    await supabase.from('expenses').delete().eq('id', id);
+    await loadAll();
+  };
+
+  // Caixinha
+  const addCaixinhaDeposit = async (amount: number) => {
+    if (!accountId) return;
+    await supabase.from('caixinha_deposits').insert({ account_id: accountId, amount, type: 'deposit' });
+    await loadAll();
+  };
+
+  // Account
+  const updateMonthlyBalance = async (val: number) => {
+    if (!accountId) return;
+    await supabase.from('shared_accounts').update({ monthly_balance: val }).eq('id', accountId);
+    await loadAll();
+  };
+
+  // Helpers
   const getExpensesForMonth = useCallback((month: string) => {
-    return data.expenses.filter(e => e.date.startsWith(month));
-  }, [data.expenses]);
+    return expenses.filter(e => e.date.startsWith(month));
+  }, [expenses]);
 
   const getCaixinhaSaldo = useCallback(() => {
-    const deposits = data.caixinhaDeposits.filter(d => d.type === 'deposit');
+    const deposits = caixinhaDeposits.filter(d => d.type === 'deposit');
     const totalDeposited = deposits.reduce((s, d) => s + d.amount, 0);
-    // Calculate compound interest: 1% per month since each deposit
     let total = 0;
     const now = new Date();
     deposits.forEach(dep => {
@@ -114,14 +260,15 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
       total += dep.amount * Math.pow(1.01, months);
     });
     return { total, deposited: totalDeposited, yields: total - totalDeposited };
-  }, [data.caixinhaDeposits]);
+  }, [caixinhaDeposits]);
 
   return (
     <FinanceContext.Provider value={{
-      data, addCard, updateCard, deleteCard, addCategory, updateCategory, deleteCategory,
-      addRecurringBill, updateRecurringBill, deleteRecurringBill, markBillPaid,
-      addExpense, deleteExpense, addCaixinhaDeposit,
-      setMonthlyBalance, setUserName, getExpensesForMonth, getCaixinhaSaldo,
+      account, cards, categories, recurringBills, expenses, caixinhaDeposits, loading,
+      addCard, deleteCard, addCategory, deleteCategory,
+      addRecurringBill, deleteRecurringBill, markBillPaid, unmarkBillPaid,
+      addExpense, deleteExpense, addCaixinhaDeposit, updateMonthlyBalance,
+      getExpensesForMonth, getCaixinhaSaldo, refresh: loadAll,
     }}>
       {children}
     </FinanceContext.Provider>

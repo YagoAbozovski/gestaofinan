@@ -8,19 +8,22 @@ import { Input } from '@/components/ui/input';
 import { ArrowLeft, PiggyBank, AlertTriangle } from 'lucide-react';
 
 export default function CaixinhaPage() {
-  const { data, addCaixinhaDeposit, getCaixinhaSaldo } = useFinance();
+  const { caixinhaDeposits, addCaixinhaDeposit, getCaixinhaSaldo } = useFinance();
   const navigate = useNavigate();
   const [amount, setAmount] = useState('');
+  const [loading, setLoading] = useState(false);
   const { total, deposited, yields } = getCaixinhaSaldo();
 
-  const deposits = data.caixinhaDeposits.filter(d => d.type === 'deposit').sort((a, b) => 
-    new Date(b.date).getTime() - new Date(a.date).getTime()
-  );
+  const deposits = caixinhaDeposits
+    .filter(d => d.type === 'deposit')
+    .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
 
-  const handleDeposit = () => {
+  const handleDeposit = async () => {
     if (!amount || parseFloat(amount) <= 0) return;
-    addCaixinhaDeposit(parseFloat(amount));
+    setLoading(true);
+    await addCaixinhaDeposit(parseFloat(amount));
     setAmount('');
+    setLoading(false);
   };
 
   return (
@@ -41,7 +44,7 @@ export default function CaixinhaPage() {
       {/* Saldo */}
       <Card className="p-5 bg-primary text-primary-foreground text-center">
         <PiggyBank className="h-8 w-8 mx-auto mb-2 opacity-80" />
-        <p className="text-sm opacity-80">Saldo atual</p>
+        <p className="text-sm opacity-80">Saldo atual (simulado)</p>
         <p className="text-3xl font-bold mt-1">{formatCurrency(total)}</p>
         <div className="flex justify-center gap-6 mt-3 text-sm opacity-80">
           <div>
@@ -66,7 +69,9 @@ export default function CaixinhaPage() {
             value={amount}
             onChange={e => setAmount(e.target.value)}
           />
-          <Button onClick={handleDeposit} disabled={!amount}>Depositar</Button>
+          <Button onClick={handleDeposit} disabled={!amount || loading}>
+            {loading ? '...' : 'Depositar'}
+          </Button>
         </div>
       </Card>
 
