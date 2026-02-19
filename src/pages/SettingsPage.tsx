@@ -1,15 +1,18 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useFinance } from '@/contexts/FinanceContext';
+import { useAuth } from '@/contexts/AuthContext';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { ArrowLeft, CreditCard, Tag, FileText, Plus, Trash2, X } from 'lucide-react';
+import { ArrowLeft, CreditCard, Tag, FileText, Plus, Trash2, Copy, Check, LogOut } from 'lucide-react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
+import { useToast } from '@/hooks/use-toast';
 
 export default function SettingsPage() {
-  const { data, setMonthlyBalance, setUserName, addCard, deleteCard, addCategory, deleteCategory, addRecurringBill, deleteRecurringBill } = useFinance();
+  const { account, updateMonthlyBalance } = useFinance();
+  const { profile, signOut } = useAuth();
   const navigate = useNavigate();
   const [tab, setTab] = useState<'general' | 'cards' | 'categories' | 'bills'>('general');
 
@@ -20,6 +23,9 @@ export default function SettingsPage() {
           <ArrowLeft className="h-5 w-5" />
         </button>
         <h1 className="text-lg font-bold">Configurações</h1>
+        <button onClick={signOut} className="ml-auto text-muted-foreground hover:text-destructive">
+          <LogOut className="h-5 w-5" />
+        </button>
       </div>
 
       {/* Tabs */}
@@ -33,7 +39,7 @@ export default function SettingsPage() {
           <button
             key={t.key}
             onClick={() => setTab(t.key as typeof tab)}
-            className={`px-3 py-1.5 rounded-full text-xs font-medium transition-all ${
+            className={`px-3 py-1.5 rounded-full text-xs font-medium transition-all whitespace-nowrap ${
               tab === t.key ? 'bg-primary text-primary-foreground' : 'bg-secondary text-secondary-foreground'
             }`}
           >
@@ -51,53 +57,80 @@ export default function SettingsPage() {
 }
 
 function GeneralTab() {
-  const { data, setMonthlyBalance, setUserName } = useFinance();
-  const [name, setName] = useState(data.userName);
-  const [balance, setBalance] = useState(String(data.monthlyBalance));
+  const { account, updateMonthlyBalance } = useFinance();
+  const { profile } = useAuth();
+  const { toast } = useToast();
+  const [balance, setBalance] = useState(String(account?.monthly_balance ?? ''));
+  const [copied, setCopied] = useState(false);
+
+  const copyInviteCode = () => {
+    if (account?.invite_code) {
+      navigator.clipboard.writeText(account.invite_code);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+      toast({ title: 'Código copiado!', description: 'Compartilhe com seu parceiro para dar acesso à conta.' });
+    }
+  };
 
   return (
     <div className="space-y-4">
       <div>
-        <Label className="text-xs text-muted-foreground">Seu nome</Label>
-        <Input value={name} onChange={e => setName(e.target.value)} onBlur={() => setUserName(name)} className="mt-1" />
+        <Label className="text-xs text-muted-foreground">Nome</Label>
+        <p className="mt-1 text-sm font-medium">{profile?.name}</p>
       </div>
       <div>
-        <Label className="text-xs text-muted-foreground">Renda mensal (R$)</Label>
+        <Label className="text-xs text-muted-foreground">E-mail</Label>
+        <p className="mt-1 text-sm text-muted-foreground">{profile?.email}</p>
+      </div>
+      <div>
+        <Label className="text-xs text-muted-foreground">Renda mensal da conta (R$)</Label>
         <Input
           type="number"
           value={balance}
           onChange={e => setBalance(e.target.value)}
-          onBlur={() => setMonthlyBalance(parseFloat(balance) || 0)}
+          onBlur={() => updateMonthlyBalance(parseFloat(balance) || 0)}
           className="mt-1"
         />
       </div>
+      {account?.invite_code && (
+        <div>
+          <Label className="text-xs text-muted-foreground">Código de convite da conta</Label>
+          <div className="flex items-center gap-2 mt-1">
+            <code className="flex-1 bg-muted rounded-md px-3 py-2 text-sm font-mono">{account.invite_code}</code>
+            <Button variant="outline" size="icon" onClick={copyInviteCode}>
+              {copied ? <Check className="h-4 w-4 text-economy" /> : <Copy className="h-4 w-4" />}
+            </Button>
+          </div>
+          <p className="text-xs text-muted-foreground mt-1">Compartilhe para dar acesso à conta compartilhada</p>
+        </div>
+      )}
     </div>
   );
 }
 
 function CardsTab() {
-  const { data, addCard, deleteCard } = useFinance();
+  const { cards, addCard, deleteCard } = useFinance();
   const [open, setOpen] = useState(false);
   const [name, setName] = useState('');
-  const [limit, setLimit] = useState('');
-  const [dueDay, setDueDay] = useState('');
+  const [card_limit, setCardLimit] = useState('');
+  const [due_day, setDueDay] = useState('');
 
-  const handleAdd = () => {
+  const handleAdd = async () => {
     if (!name) return;
-    addCard({ name, limit: parseFloat(limit) || 0, dueDay: parseInt(dueDay) || 1 });
-    setName(''); setLimit(''); setDueDay('');
+    await addCard({ name, card_limit: parseFloat(card_limit) || 0, due_day: parseInt(due_day) || 1 });
+    setName(''); setCardLimit(''); setDueDay('');
     setOpen(false);
   };
 
   return (
     <div className="space-y-3">
-      {data.cards.map(card => (
+      {cards.map(card => (
         <Card key={card.id} className="p-3 flex items-center justify-between">
           <div className="flex items-center gap-3">
             <CreditCard className="h-4 w-4 text-muted-foreground" />
             <div>
               <p className="text-sm font-medium">{card.name}</p>
-              <p className="text-xs text-muted-foreground">Vencimento: dia {card.dueDay}</p>
+              <p className="text-xs text-muted-foreground">Vencimento: dia {card.due_day}</p>
             </div>
           </div>
           <button onClick={() => deleteCard(card.id)} className="text-muted-foreground hover:text-destructive">
@@ -113,8 +146,8 @@ function CardsTab() {
           <DialogHeader><DialogTitle>Novo Cartão</DialogTitle></DialogHeader>
           <div className="space-y-3">
             <div><Label className="text-xs">Nome</Label><Input value={name} onChange={e => setName(e.target.value)} className="mt-1" /></div>
-            <div><Label className="text-xs">Limite (R$)</Label><Input type="number" value={limit} onChange={e => setLimit(e.target.value)} className="mt-1" /></div>
-            <div><Label className="text-xs">Dia do vencimento</Label><Input type="number" min={1} max={31} value={dueDay} onChange={e => setDueDay(e.target.value)} className="mt-1" /></div>
+            <div><Label className="text-xs">Limite (R$)</Label><Input type="number" value={card_limit} onChange={e => setCardLimit(e.target.value)} className="mt-1" /></div>
+            <div><Label className="text-xs">Dia do vencimento</Label><Input type="number" min={1} max={31} value={due_day} onChange={e => setDueDay(e.target.value)} className="mt-1" /></div>
             <Button onClick={handleAdd} className="w-full">Salvar</Button>
           </div>
         </DialogContent>
@@ -124,20 +157,20 @@ function CardsTab() {
 }
 
 function CategoriesTab() {
-  const { data, addCategory, deleteCategory } = useFinance();
+  const { categories, addCategory, deleteCategory } = useFinance();
   const [open, setOpen] = useState(false);
   const [name, setName] = useState('');
 
-  const handleAdd = () => {
+  const handleAdd = async () => {
     if (!name) return;
-    addCategory({ name, icon: 'Tag', color: 'primary' });
+    await addCategory({ name, icon: 'Tag', color: 'primary' });
     setName('');
     setOpen(false);
   };
 
   return (
     <div className="space-y-3">
-      {data.categories.map(cat => (
+      {categories.map(cat => (
         <Card key={cat.id} className="p-3 flex items-center justify-between">
           <div className="flex items-center gap-3">
             <Tag className="h-4 w-4 text-muted-foreground" />
@@ -165,28 +198,28 @@ function CategoriesTab() {
 }
 
 function BillsTab() {
-  const { data, addRecurringBill, deleteRecurringBill } = useFinance();
+  const { recurringBills, addRecurringBill, deleteRecurringBill } = useFinance();
   const [open, setOpen] = useState(false);
   const [name, setName] = useState('');
   const [amount, setAmount] = useState('');
-  const [dueDay, setDueDay] = useState('');
+  const [due_day, setDueDay] = useState('');
 
-  const handleAdd = () => {
+  const handleAdd = async () => {
     if (!name || !amount) return;
-    addRecurringBill({ name, amount: parseFloat(amount), dueDay: parseInt(dueDay) || 1, paid: false });
+    await addRecurringBill({ name, amount: parseFloat(amount), due_day: parseInt(due_day) || 1 });
     setName(''); setAmount(''); setDueDay('');
     setOpen(false);
   };
 
   return (
     <div className="space-y-3">
-      {data.recurringBills.map(bill => (
+      {recurringBills.map(bill => (
         <Card key={bill.id} className="p-3 flex items-center justify-between">
           <div className="flex items-center gap-3">
             <FileText className="h-4 w-4 text-muted-foreground" />
             <div>
               <p className="text-sm font-medium">{bill.name}</p>
-              <p className="text-xs text-muted-foreground">R$ {bill.amount.toFixed(2)} • Dia {bill.dueDay}</p>
+              <p className="text-xs text-muted-foreground">R$ {bill.amount.toFixed(2)} • Dia {bill.due_day}</p>
             </div>
           </div>
           <button onClick={() => deleteRecurringBill(bill.id)} className="text-muted-foreground hover:text-destructive">
@@ -203,7 +236,7 @@ function BillsTab() {
           <div className="space-y-3">
             <div><Label className="text-xs">Nome</Label><Input value={name} onChange={e => setName(e.target.value)} className="mt-1" /></div>
             <div><Label className="text-xs">Valor (R$)</Label><Input type="number" value={amount} onChange={e => setAmount(e.target.value)} className="mt-1" /></div>
-            <div><Label className="text-xs">Dia do vencimento</Label><Input type="number" min={1} max={31} value={dueDay} onChange={e => setDueDay(e.target.value)} className="mt-1" /></div>
+            <div><Label className="text-xs">Dia do vencimento</Label><Input type="number" min={1} max={31} value={due_day} onChange={e => setDueDay(e.target.value)} className="mt-1" /></div>
             <Button onClick={handleAdd} className="w-full">Salvar</Button>
           </div>
         </DialogContent>

@@ -1,12 +1,12 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useFinance } from '@/contexts/FinanceContext';
-import { formatCurrency, getCurrentMonth, getPreviousMonth, formatMonth } from '@/lib/finance-utils';
+import { formatCurrency, getCurrentMonth, formatMonth } from '@/lib/finance-utils';
 import { Card } from '@/components/ui/card';
 import { ArrowLeft, ChevronLeft, ChevronRight, TrendingDown, TrendingUp } from 'lucide-react';
 
 export default function SummaryPage() {
-  const { data, getExpensesForMonth } = useFinance();
+  const { categories, getExpensesForMonth } = useFinance();
   const navigate = useNavigate();
   const [monthOffset, setMonthOffset] = useState(0);
   
@@ -22,11 +22,10 @@ export default function SummaryPage() {
   const prevExpenses = getExpensesForMonth(prevMonth);
   const totalSpent = expenses.reduce((s, e) => s + e.amount, 0);
 
-  // Group by category
-  const byCategory = data.categories.map(cat => {
-    const catExpenses = expenses.filter(e => e.categoryId === cat.id);
+  const byCategory = categories.map(cat => {
+    const catExpenses = expenses.filter(e => e.category_id === cat.id);
     const catTotal = catExpenses.reduce((s, e) => s + e.amount, 0);
-    const prevCatExpenses = prevExpenses.filter(e => e.categoryId === cat.id);
+    const prevCatExpenses = prevExpenses.filter(e => e.category_id === cat.id);
     const prevTotal = prevCatExpenses.reduce((s, e) => s + e.amount, 0);
     const diff = prevTotal > 0 ? ((catTotal - prevTotal) / prevTotal) * 100 : 0;
     return { ...cat, total: catTotal, prevTotal, diff, count: catExpenses.length };
