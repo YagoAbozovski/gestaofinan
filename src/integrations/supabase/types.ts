@@ -14,13 +14,305 @@ export type Database = {
   }
   public: {
     Tables: {
-      [_ in never]: never
+      bill_payments: {
+        Row: {
+          bill_id: string
+          id: string
+          paid_at: string
+          paid_month: string
+        }
+        Insert: {
+          bill_id: string
+          id?: string
+          paid_at?: string
+          paid_month: string
+        }
+        Update: {
+          bill_id?: string
+          id?: string
+          paid_at?: string
+          paid_month?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "bill_payments_bill_id_fkey"
+            columns: ["bill_id"]
+            isOneToOne: false
+            referencedRelation: "recurring_bills"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      caixinha_deposits: {
+        Row: {
+          account_id: string
+          amount: number
+          created_at: string
+          date: string
+          id: string
+          type: string
+        }
+        Insert: {
+          account_id: string
+          amount: number
+          created_at?: string
+          date?: string
+          id?: string
+          type?: string
+        }
+        Update: {
+          account_id?: string
+          amount?: number
+          created_at?: string
+          date?: string
+          id?: string
+          type?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "caixinha_deposits_account_id_fkey"
+            columns: ["account_id"]
+            isOneToOne: false
+            referencedRelation: "shared_accounts"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      cards: {
+        Row: {
+          account_id: string
+          card_limit: number
+          created_at: string
+          due_day: number
+          id: string
+          name: string
+        }
+        Insert: {
+          account_id: string
+          card_limit?: number
+          created_at?: string
+          due_day?: number
+          id?: string
+          name: string
+        }
+        Update: {
+          account_id?: string
+          card_limit?: number
+          created_at?: string
+          due_day?: number
+          id?: string
+          name?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "cards_account_id_fkey"
+            columns: ["account_id"]
+            isOneToOne: false
+            referencedRelation: "shared_accounts"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      categories: {
+        Row: {
+          account_id: string
+          color: string
+          created_at: string
+          icon: string
+          id: string
+          name: string
+        }
+        Insert: {
+          account_id: string
+          color?: string
+          created_at?: string
+          icon?: string
+          id?: string
+          name: string
+        }
+        Update: {
+          account_id?: string
+          color?: string
+          created_at?: string
+          icon?: string
+          id?: string
+          name?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "categories_account_id_fkey"
+            columns: ["account_id"]
+            isOneToOne: false
+            referencedRelation: "shared_accounts"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      expenses: {
+        Row: {
+          account_id: string
+          amount: number
+          card_id: string | null
+          category_id: string
+          created_at: string
+          created_by: string
+          date: string
+          description: string
+          id: string
+          installment_group_id: string | null
+          installment_number: number | null
+          installment_total: number | null
+          payment_method: string
+        }
+        Insert: {
+          account_id: string
+          amount: number
+          card_id?: string | null
+          category_id: string
+          created_at?: string
+          created_by: string
+          date: string
+          description: string
+          id?: string
+          installment_group_id?: string | null
+          installment_number?: number | null
+          installment_total?: number | null
+          payment_method?: string
+        }
+        Update: {
+          account_id?: string
+          amount?: number
+          card_id?: string | null
+          category_id?: string
+          created_at?: string
+          created_by?: string
+          date?: string
+          description?: string
+          id?: string
+          installment_group_id?: string | null
+          installment_number?: number | null
+          installment_total?: number | null
+          payment_method?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "expenses_account_id_fkey"
+            columns: ["account_id"]
+            isOneToOne: false
+            referencedRelation: "shared_accounts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "expenses_card_id_fkey"
+            columns: ["card_id"]
+            isOneToOne: false
+            referencedRelation: "cards"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "expenses_category_id_fkey"
+            columns: ["category_id"]
+            isOneToOne: false
+            referencedRelation: "categories"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      profiles: {
+        Row: {
+          account_id: string | null
+          created_at: string
+          email: string | null
+          id: string
+          name: string
+          updated_at: string
+        }
+        Insert: {
+          account_id?: string | null
+          created_at?: string
+          email?: string | null
+          id: string
+          name?: string
+          updated_at?: string
+        }
+        Update: {
+          account_id?: string | null
+          created_at?: string
+          email?: string | null
+          id?: string
+          name?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      recurring_bills: {
+        Row: {
+          account_id: string
+          amount: number
+          created_at: string
+          due_day: number
+          id: string
+          name: string
+        }
+        Insert: {
+          account_id: string
+          amount: number
+          created_at?: string
+          due_day?: number
+          id?: string
+          name: string
+        }
+        Update: {
+          account_id?: string
+          amount?: number
+          created_at?: string
+          due_day?: number
+          id?: string
+          name?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "recurring_bills_account_id_fkey"
+            columns: ["account_id"]
+            isOneToOne: false
+            referencedRelation: "shared_accounts"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      shared_accounts: {
+        Row: {
+          created_at: string
+          id: string
+          invite_code: string | null
+          monthly_balance: number
+          name: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          invite_code?: string | null
+          monthly_balance?: number
+          name?: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          invite_code?: string | null
+          monthly_balance?: number
+          name?: string
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never
     }
     Functions: {
-      [_ in never]: never
+      user_belongs_to_account: {
+        Args: { _account_id: string; _user_id: string }
+        Returns: boolean
+      }
     }
     Enums: {
       [_ in never]: never
