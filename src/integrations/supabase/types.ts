@@ -14,6 +14,30 @@ export type Database = {
   }
   public: {
     Tables: {
+      accounts: {
+        Row: {
+          created_at: string | null
+          id: string
+          monthly_income: number | null
+          name: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string | null
+          id?: string
+          monthly_income?: number | null
+          name: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string | null
+          id?: string
+          monthly_income?: number | null
+          name?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       bill_payments: {
         Row: {
           bill_id: string
