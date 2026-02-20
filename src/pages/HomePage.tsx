@@ -2,7 +2,7 @@ import { useNavigate } from 'react-router-dom';
 import { useFinance } from '@/contexts/FinanceContext';
 import { useAuth } from '@/contexts/AuthContext';
 import { formatCurrency, getCurrentMonth, formatMonth } from '@/lib/finance-utils';
-import { Plus, CreditCard, CalendarClock, Wallet } from 'lucide-react';
+import { Plus, CreditCard, CalendarClock, Wallet, Sparkles } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 
@@ -49,6 +49,8 @@ export default function HomePage() {
   const totalUpcoming = futureRecurringTotal + futureInstallmentsTotal;
   const remaining = (account?.monthly_balance ?? 0) - totalSpent - totalUpcoming;
 
+  const hasData = expenses.length > 0 || recurringBills.length > 0 || cards.length > 0;
+
   return (
     <div className="space-y-5 animate-fade-in">
       {/* Header */}
@@ -61,39 +63,61 @@ export default function HomePage() {
 
       {/* Balance Card */}
       <Card className="p-5 bg-primary text-primary-foreground">
-        <p className="text-sm opacity-80">Saldo restante após pagamentos</p>
-        <p className="text-3xl font-bold mt-1">{formatCurrency(remaining)}</p>
-        <div className="flex items-center gap-3 mt-3 text-sm opacity-80 flex-wrap">
-          <span>Renda: {formatCurrency(account?.monthly_balance ?? 0)}</span>
-          <span>•</span>
-          <span>Gasto: {formatCurrency(totalSpent)}</span>
-          {totalUpcoming > 0 && <>
+        <p className="text-sm opacity-80">Renda mensal</p>
+        <p className="text-3xl font-bold mt-1">{formatCurrency(account?.monthly_balance ?? 0)}</p>
+        {hasData && (
+          <div className="flex items-center gap-3 mt-3 text-sm opacity-80 flex-wrap">
+            <span>Gasto: {formatCurrency(totalSpent)}</span>
+            {totalUpcoming > 0 && <>
+              <span>•</span>
+              <span>A pagar: {formatCurrency(totalUpcoming)}</span>
+            </>}
             <span>•</span>
-            <span>A pagar: {formatCurrency(totalUpcoming)}</span>
-          </>}
-        </div>
+            <span>Restante: {formatCurrency(remaining)}</span>
+          </div>
+        )}
       </Card>
 
-      {/* Quick Stats */}
-      <div className="grid grid-cols-2 gap-3">
-        <Card className="p-4 cursor-pointer hover:shadow-md transition-shadow" onClick={() => navigate('/summary')}>
-          <div className="flex items-center gap-2 text-muted-foreground mb-1">
-            <Wallet className="h-4 w-4" />
-            <span className="text-xs font-medium">Total gasto</span>
+      {/* Empty state */}
+      {!hasData && (
+        <Card className="p-6 flex flex-col items-center text-center gap-3">
+          <div className="h-12 w-12 rounded-full bg-primary/10 flex items-center justify-center">
+            <Sparkles className="h-6 w-6 text-primary" />
           </div>
-          <p className="text-lg font-bold">{formatCurrency(totalSpent)}</p>
-        </Card>
-        <Card className="p-4 cursor-pointer hover:shadow-md transition-shadow" onClick={() => navigate('/summary')}>
-          <div className="flex items-center gap-2 text-muted-foreground mb-1">
-            <CalendarClock className="h-4 w-4" />
-            <span className="text-xs font-medium">A pagar</span>
+          <div>
+            <p className="font-semibold text-sm">Tudo pronto para começar!</p>
+            <p className="text-xs text-muted-foreground mt-1">
+              Adicione seu primeiro gasto para ver os cálculos e resumos financeiros aqui.
+            </p>
           </div>
-          <p className="text-lg font-bold">{formatCurrency(totalUpcoming)}</p>
+          <Button size="sm" onClick={() => navigate('/add-expense')}>
+            <Plus className="h-4 w-4 mr-1" /> Adicionar gasto
+          </Button>
         </Card>
-      </div>
+      )}
 
-      {/* Upcoming */}
-      {(upcomingBills.length > 0 || upcomingCards.length > 0) && (
+      {/* Quick Stats - only when has data */}
+      {hasData && (
+        <div className="grid grid-cols-2 gap-3">
+          <Card className="p-4 cursor-pointer hover:shadow-md transition-shadow" onClick={() => navigate('/summary')}>
+            <div className="flex items-center gap-2 text-muted-foreground mb-1">
+              <Wallet className="h-4 w-4" />
+              <span className="text-xs font-medium">Total gasto</span>
+            </div>
+            <p className="text-lg font-bold">{formatCurrency(totalSpent)}</p>
+          </Card>
+          <Card className="p-4 cursor-pointer hover:shadow-md transition-shadow" onClick={() => navigate('/summary')}>
+            <div className="flex items-center gap-2 text-muted-foreground mb-1">
+              <CalendarClock className="h-4 w-4" />
+              <span className="text-xs font-medium">A pagar</span>
+            </div>
+            <p className="text-lg font-bold">{formatCurrency(totalUpcoming)}</p>
+          </Card>
+        </div>
+      )}
+
+      {/* Upcoming - only when has data */}
+      {hasData && (upcomingBills.length > 0 || upcomingCards.length > 0) && (
         <div>
           <h2 className="text-sm font-semibold text-muted-foreground mb-2">Próximos vencimentos</h2>
           <div className="space-y-2">
@@ -128,8 +152,8 @@ export default function HomePage() {
         </div>
       )}
 
-      {/* Recent expenses */}
-      {monthExpenses.length > 0 && (
+      {/* Recent expenses - only when has data */}
+      {hasData && monthExpenses.length > 0 && (
         <div>
           <div className="flex items-center justify-between mb-2">
             <h2 className="text-sm font-semibold text-muted-foreground">Últimos gastos</h2>
