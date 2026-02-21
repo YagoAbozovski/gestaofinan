@@ -47,7 +47,7 @@ export default function HomePage() {
     .sort((a, b) => a.due_day - b.due_day);
 
   const totalUpcoming = futureRecurringTotal + futureInstallmentsTotal;
-  const remaining = (account?.monthly_balance ?? 0) - totalSpent - totalUpcoming;
+  const remaining = (account?.monthly_income ?? 0) - totalSpent - totalUpcoming;
 
   const hasData = expenses.length > 0 || recurringBills.length > 0 || cards.length > 0;
 
@@ -64,7 +64,7 @@ export default function HomePage() {
       {/* Balance Card */}
       <Card className="p-5 bg-primary text-primary-foreground">
         <p className="text-sm opacity-80">Renda mensal</p>
-        <p className="text-3xl font-bold mt-1">{formatCurrency(account?.monthly_balance ?? 0)}</p>
+        <p className="text-3xl font-bold mt-1">{formatCurrency(account?.monthly_income ?? 0)}</p>
         {hasData && (
           <div className="flex items-center gap-3 mt-3 text-sm opacity-80 flex-wrap">
             <span>Gasto: {formatCurrency(totalSpent)}</span>
