@@ -47,15 +47,15 @@ export interface CaixinhaDeposit {
   type: 'deposit' | 'yield';
 }
 
-export interface SharedAccount {
+export interface Account {
   id: string;
   name: string;
-  monthly_balance: number;
-  invite_code: string;
+  monthly_income: number | null;
+  user_id: string;
 }
 
 interface FinanceContextType {
-  account: SharedAccount | null;
+  account: Account | null;
   cards: Card[];
   categories: Category[];
   recurringBills: RecurringBill[];
@@ -87,7 +87,7 @@ interface FinanceContextType {
   // Caixinha
   addCaixinhaDeposit: (amount: number) => Promise<void>;
   // Account
-  updateMonthlyBalance: (val: number) => Promise<void>;
+  updateMonthlyIncome: (val: number) => Promise<void>;
   // Helpers
   getExpensesForMonth: (month: string) => Expense[];
   getCaixinhaSaldo: () => { total: number; deposited: number; yields: number };
@@ -100,7 +100,7 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
   const { user, profile } = useAuth();
   const accountId = profile?.account_id;
 
-  const [account, setAccount] = useState<SharedAccount | null>(null);
+  const [account, setAccount] = useState<Account | null>(null);
   const [cards, setCards] = useState<Card[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [recurringBills, setRecurringBills] = useState<RecurringBill[]>([]);
@@ -120,7 +120,7 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
       { data: expData },
       { data: caixData },
     ] = await Promise.all([
-      supabase.from('shared_accounts').select('*').eq('id', accountId).single(),
+      supabase.from('accounts').select('*').eq('id', accountId).single(),
       supabase.from('cards').select('*').eq('account_id', accountId).order('created_at'),
       supabase.from('categories').select('*').eq('account_id', accountId).order('name'),
       supabase.from('recurring_bills').select('*').eq('account_id', accountId).order('due_day'),
@@ -129,7 +129,7 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
       supabase.from('caixinha_deposits').select('*').eq('account_id', accountId).order('date', { ascending: false }),
     ]);
 
-    if (accData) setAccount(accData as SharedAccount);
+    if (accData) setAccount(accData as Account);
     if (cardsData) setCards(cardsData as Card[]);
     if (catsData) setCategories(catsData as Category[]);
     if (billsData && paymentsData) {
@@ -238,9 +238,9 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
   };
 
   // Account
-  const updateMonthlyBalance = async (val: number) => {
+  const updateMonthlyIncome = async (val: number) => {
     if (!accountId) return;
-    await supabase.from('shared_accounts').update({ monthly_balance: val }).eq('id', accountId);
+    await supabase.from('accounts').update({ monthly_income: val }).eq('id', accountId);
     await loadAll();
   };
 
@@ -267,7 +267,7 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
       account, cards, categories, recurringBills, expenses, caixinhaDeposits, loading,
       addCard, deleteCard, addCategory, deleteCategory,
       addRecurringBill, deleteRecurringBill, markBillPaid, unmarkBillPaid,
-      addExpense, deleteExpense, addCaixinhaDeposit, updateMonthlyBalance,
+      addExpense, deleteExpense, addCaixinhaDeposit, updateMonthlyIncome,
       getExpensesForMonth, getCaixinhaSaldo, refresh: loadAll,
     }}>
       {children}

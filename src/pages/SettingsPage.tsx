@@ -6,12 +6,11 @@ import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { ArrowLeft, CreditCard, Tag, FileText, Plus, Trash2, Copy, Check, LogOut } from 'lucide-react';
+import { ArrowLeft, CreditCard, Tag, FileText, Plus, Trash2, LogOut } from 'lucide-react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
-import { useToast } from '@/hooks/use-toast';
 
 export default function SettingsPage() {
-  const { account, updateMonthlyBalance } = useFinance();
+  const { account, updateMonthlyIncome } = useFinance();
   const { profile, signOut } = useAuth();
   const navigate = useNavigate();
   const [tab, setTab] = useState<'general' | 'cards' | 'categories' | 'bills'>('general');
@@ -57,20 +56,9 @@ export default function SettingsPage() {
 }
 
 function GeneralTab() {
-  const { account, updateMonthlyBalance } = useFinance();
+  const { account, updateMonthlyIncome } = useFinance();
   const { profile } = useAuth();
-  const { toast } = useToast();
-  const [balance, setBalance] = useState(String(account?.monthly_balance ?? ''));
-  const [copied, setCopied] = useState(false);
-
-  const copyInviteCode = () => {
-    if (account?.invite_code) {
-      navigator.clipboard.writeText(account.invite_code);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-      toast({ title: 'Código copiado!', description: 'Compartilhe com seu parceiro para dar acesso à conta.' });
-    }
-  };
+  const [income, setIncome] = useState(String(account?.monthly_income ?? ''));
 
   return (
     <div className="space-y-4">
@@ -83,27 +71,15 @@ function GeneralTab() {
         <p className="mt-1 text-sm text-muted-foreground">{profile?.email}</p>
       </div>
       <div>
-        <Label className="text-xs text-muted-foreground">Renda mensal da conta (R$)</Label>
+        <Label className="text-xs text-muted-foreground">Renda mensal (R$)</Label>
         <Input
           type="number"
-          value={balance}
-          onChange={e => setBalance(e.target.value)}
-          onBlur={() => updateMonthlyBalance(parseFloat(balance) || 0)}
+          value={income}
+          onChange={e => setIncome(e.target.value)}
+          onBlur={() => updateMonthlyIncome(parseFloat(income) || 0)}
           className="mt-1"
         />
       </div>
-      {account?.invite_code && (
-        <div>
-          <Label className="text-xs text-muted-foreground">Código de convite da conta</Label>
-          <div className="flex items-center gap-2 mt-1">
-            <code className="flex-1 bg-muted rounded-md px-3 py-2 text-sm font-mono">{account.invite_code}</code>
-            <Button variant="outline" size="icon" onClick={copyInviteCode}>
-              {copied ? <Check className="h-4 w-4 text-economy" /> : <Copy className="h-4 w-4" />}
-            </Button>
-          </div>
-          <p className="text-xs text-muted-foreground mt-1">Compartilhe para dar acesso à conta compartilhada</p>
-        </div>
-      )}
     </div>
   );
 }
