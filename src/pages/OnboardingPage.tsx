@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Card } from '@/components/ui/card';
-import { DEFAULT_CATEGORIES } from '@/types/finance';
+
 import { PiggyBank } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 
@@ -13,7 +13,6 @@ export default function OnboardingPage() {
   const { user, refreshProfile } = useAuth();
   const { toast } = useToast();
   const [accountName, setAccountName] = useState('Minha Conta');
-  const [monthlyIncome, setMonthlyIncome] = useState('');
   const [loading, setLoading] = useState(false);
 
   const createAccount = async () => {
@@ -22,30 +21,16 @@ export default function OnboardingPage() {
     try {
       const { data: account, error: accError } = await supabase
         .from('accounts')
-        .insert({
-          user_id: user.id,
-          name: accountName,
-          monthly_income: parseFloat(monthlyIncome) || null,
-        })
+        .insert({ user_id: user.id, name: accountName })
         .select()
         .single();
       if (accError || !account) throw accError;
 
-      // Link profile to account
       const { error: profError } = await supabase
         .from('profiles')
         .update({ account_id: account.id })
         .eq('id', user.id);
       if (profError) throw profError;
-
-      // Seed default categories
-      const cats = DEFAULT_CATEGORIES.map(c => ({
-        account_id: account.id,
-        name: c.name,
-        icon: c.icon,
-        color: c.color,
-      }));
-      await supabase.from('categories').insert(cats);
 
       await refreshProfile();
     } catch (e: any) {
@@ -70,17 +55,6 @@ export default function OnboardingPage() {
           <div>
             <Label className="text-xs text-muted-foreground">Nome da conta</Label>
             <Input value={accountName} onChange={e => setAccountName(e.target.value)} className="mt-1" />
-          </div>
-          <div>
-            <Label className="text-xs text-muted-foreground">Renda mensal (R$)</Label>
-            <Input
-              type="number"
-              inputMode="decimal"
-              placeholder="0,00"
-              value={monthlyIncome}
-              onChange={e => setMonthlyIncome(e.target.value)}
-              className="mt-1"
-            />
           </div>
           <Button onClick={createAccount} className="w-full" disabled={loading || !accountName}>
             {loading ? 'Criando...' : 'Criar conta'}
