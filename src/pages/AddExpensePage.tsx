@@ -139,22 +139,16 @@ export default function AddExpensePage() {
         {isCredit && (
           <div>
             <Label className="text-xs text-muted-foreground">Parcelas</Label>
-            <div className="grid grid-cols-6 gap-2 mt-1">
-              {[1, 2, 3, 4, 6, 12].map(n => (
-                <button
-                  key={n}
-                  onClick={() => setInstallments(String(n))}
-                  className={cn(
-                    "p-2 rounded-lg border text-xs font-medium text-center transition-all",
-                    installments === String(n)
-                      ? "border-primary bg-accent text-accent-foreground"
-                      : "border-border text-muted-foreground"
-                  )}
-                >
-                  {n === 1 ? 'À vista' : `${n}x`}
-                </button>
-              ))}
-            </div>
+            <Select value={installments} onValueChange={setInstallments}>
+              <SelectTrigger className="mt-1"><SelectValue placeholder="Selecione" /></SelectTrigger>
+              <SelectContent>
+                {Array.from({ length: 24 }, (_, i) => i + 1).map(n => (
+                  <SelectItem key={n} value={String(n)}>
+                    {n === 1 ? 'À vista' : `${n}x`}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
             {numInstallments > 1 && amount && (
               <p className="text-xs text-muted-foreground mt-1">
                 {numInstallments}x de R$ {(parseFloat(amount) / numInstallments).toFixed(2).replace('.', ',')}
