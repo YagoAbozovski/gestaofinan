@@ -97,7 +97,7 @@ export type Database = {
             foreignKeyName: "caixinha_deposits_account_id_fkey"
             columns: ["account_id"]
             isOneToOne: false
-            referencedRelation: "shared_accounts"
+            referencedRelation: "accounts"
             referencedColumns: ["id"]
           },
         ]
@@ -132,7 +132,7 @@ export type Database = {
             foreignKeyName: "cards_account_id_fkey"
             columns: ["account_id"]
             isOneToOne: false
-            referencedRelation: "shared_accounts"
+            referencedRelation: "accounts"
             referencedColumns: ["id"]
           },
         ]
@@ -167,7 +167,7 @@ export type Database = {
             foreignKeyName: "categories_account_id_fkey"
             columns: ["account_id"]
             isOneToOne: false
-            referencedRelation: "shared_accounts"
+            referencedRelation: "accounts"
             referencedColumns: ["id"]
           },
         ]
@@ -223,7 +223,7 @@ export type Database = {
             foreignKeyName: "expenses_account_id_fkey"
             columns: ["account_id"]
             isOneToOne: false
-            referencedRelation: "shared_accounts"
+            referencedRelation: "accounts"
             referencedColumns: ["id"]
           },
           {
@@ -299,7 +299,7 @@ export type Database = {
             foreignKeyName: "recurring_bills_account_id_fkey"
             columns: ["account_id"]
             isOneToOne: false
-            referencedRelation: "shared_accounts"
+            referencedRelation: "accounts"
             referencedColumns: ["id"]
           },
         ]
