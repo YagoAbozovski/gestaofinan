@@ -1,11 +1,12 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, Link } from 'react-router-dom';
 import { useFinance } from '@/contexts/FinanceContext';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { ArrowLeft, Check } from 'lucide-react';
+import { ArrowLeft, Check, AlertCircle } from 'lucide-react';
+import { Alert, AlertDescription } from '@/components/ui/alert';
 import { format } from 'date-fns';
 import { cn } from '@/lib/utils';
 
@@ -31,9 +32,22 @@ export default function AddExpensePage() {
 
   const isCredit = paymentMethod === 'credit';
   const numInstallments = parseInt(installments) || 1;
+  const [validationError, setValidationError] = useState('');
 
   const handleSubmit = async () => {
-    if (!description || !amount || !categoryId) return;
+    if (!description || !amount) {
+      setValidationError('Preencha a descrição e o valor.');
+      return;
+    }
+    if (!categoryId) {
+      setValidationError('Selecione uma categoria.');
+      return;
+    }
+    if (isCredit && cards.length > 0 && !cardId) {
+      setValidationError('Selecione um cartão de crédito.');
+      return;
+    }
+    setValidationError('');
     setLoading(true);
     await addExpense({
       date,
@@ -160,28 +174,48 @@ export default function AddExpensePage() {
         {/* Category */}
         <div>
           <Label className="text-xs text-muted-foreground">Categoria</Label>
-          <div className="grid grid-cols-4 gap-2 mt-1">
-            {categories.map(cat => (
-              <button
-                key={cat.id}
-                onClick={() => setCategoryId(cat.id)}
-                className={cn(
-                  "p-2 rounded-lg border text-xs font-medium text-center transition-all",
-                  categoryId === cat.id
-                    ? "border-primary bg-accent text-accent-foreground"
-                    : "border-border text-muted-foreground"
-                )}
-              >
-                {cat.name}
-              </button>
-            ))}
-          </div>
+          {categories.length === 0 ? (
+            <Alert className="mt-2">
+              <AlertCircle className="h-4 w-4" />
+              <AlertDescription>
+                Nenhuma categoria cadastrada.{' '}
+                <Link to="/settings" className="underline font-medium text-primary">
+                  Crie uma categoria
+                </Link>{' '}
+                antes de registrar um gasto.
+              </AlertDescription>
+            </Alert>
+          ) : (
+            <div className="grid grid-cols-4 gap-2 mt-1">
+              {categories.map(cat => (
+                <button
+                  key={cat.id}
+                  onClick={() => { setCategoryId(cat.id); setValidationError(''); }}
+                  className={cn(
+                    "p-2 rounded-lg border text-xs font-medium text-center transition-all",
+                    categoryId === cat.id
+                      ? "border-primary bg-accent text-accent-foreground"
+                      : "border-border text-muted-foreground"
+                  )}
+                >
+                  {cat.name}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
+
+        {validationError && (
+          <Alert variant="destructive">
+            <AlertCircle className="h-4 w-4" />
+            <AlertDescription>{validationError}</AlertDescription>
+          </Alert>
+        )}
 
         <Button
           onClick={handleSubmit}
           className="w-full h-12 text-base font-semibold"
-          disabled={loading || !description || !amount || !categoryId}
+          disabled={loading || categories.length === 0}
         >
           {loading ? 'Salvando...' : 'Registrar gasto'}
         </Button>
