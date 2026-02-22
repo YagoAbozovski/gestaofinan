@@ -198,30 +198,22 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
     installments?: number;
   }) => {
     if (!accountId || !user) return;
-    const { installments, ...base } = exp;
-    const n = installments && installments > 1 ? installments : 1;
-    const groupId = n > 1 ? crypto.randomUUID() : null;
+    const n = exp.installments && exp.installments > 1 ? exp.installments : null;
 
-    const rows = Array.from({ length: n }, (_, i) => {
-      const d = new Date(base.date + 'T12:00:00');
-      d.setMonth(d.getMonth() + i);
-      const dateStr = d.toISOString().split('T')[0];
-      return {
-        account_id: accountId,
-        created_by: user.id,
-        date: dateStr,
-        description: n > 1 ? `${base.description} (${i + 1}/${n})` : base.description,
-        amount: base.amount,
-        payment_method: base.payment_method,
-        card_id: base.card_id || null,
-        category_id: base.category_id,
-        installment_group_id: groupId,
-        installment_number: n > 1 ? i + 1 : null,
-        installment_total: n > 1 ? n : null,
-      };
+    const { error } = await supabase.from('expenses').insert({
+      account_id: accountId,
+      created_by: user.id,
+      date: exp.date,
+      description: exp.description,
+      amount: exp.amount,
+      payment_method: exp.payment_method,
+      card_id: exp.card_id || null,
+      category_id: exp.category_id,
+      installment_number: n ? 1 : null,
+      installment_total: n,
     });
 
-    await supabase.from('expenses').insert(rows);
+    if (error) throw error;
     await loadAll();
   };
 

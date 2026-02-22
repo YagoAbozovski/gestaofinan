@@ -86,6 +86,7 @@ function GeneralTab() {
 
 function CardsTab() {
   const { cards, addCard, deleteCard } = useFinance();
+  const navigate = useNavigate();
   const [open, setOpen] = useState(false);
   const [name, setName] = useState('');
   const [card_limit, setCardLimit] = useState('');
@@ -101,7 +102,7 @@ function CardsTab() {
   return (
     <div className="space-y-3">
       {cards.map(card => (
-        <Card key={card.id} className="p-3 flex items-center justify-between">
+        <Card key={card.id} className="p-3 flex items-center justify-between cursor-pointer hover:bg-accent/50 transition-colors" onClick={() => navigate(`/card/${card.id}`)}>
           <div className="flex items-center gap-3">
             <CreditCard className="h-4 w-4 text-muted-foreground" />
             <div>
@@ -109,7 +110,7 @@ function CardsTab() {
               <p className="text-xs text-muted-foreground">Vencimento: dia {card.due_day}</p>
             </div>
           </div>
-          <button onClick={() => deleteCard(card.id)} className="text-muted-foreground hover:text-destructive">
+          <button onClick={(e) => { e.stopPropagation(); deleteCard(card.id); }} className="text-muted-foreground hover:text-destructive">
             <Trash2 className="h-4 w-4" />
           </button>
         </Card>

@@ -49,18 +49,23 @@ export default function AddExpensePage() {
     }
     setValidationError('');
     setLoading(true);
-    await addExpense({
-      date,
-      description,
-      amount: parseFloat(amount),
-      payment_method: paymentMethod,
-      card_id: isCredit ? cardId : undefined,
-      category_id: categoryId,
-      installments: isCredit && numInstallments > 1 ? numInstallments : undefined,
-    });
-    setLoading(false);
-    setSaved(true);
-    setTimeout(() => navigate('/'), 800);
+    try {
+      await addExpense({
+        date,
+        description,
+        amount: parseFloat(amount),
+        payment_method: paymentMethod,
+        card_id: isCredit ? cardId : undefined,
+        category_id: categoryId,
+        installments: isCredit && numInstallments > 1 ? numInstallments : undefined,
+      });
+      setSaved(true);
+      setTimeout(() => navigate('/'), 800);
+    } catch (err: any) {
+      setValidationError(err?.message || 'Erro ao salvar gasto. Tente novamente.');
+    } finally {
+      setLoading(false);
+    }
   };
 
   if (saved) {
