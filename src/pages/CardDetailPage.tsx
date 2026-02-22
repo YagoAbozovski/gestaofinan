@@ -1,6 +1,8 @@
 import { useMemo } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useFinance } from '@/contexts/FinanceContext';
+import { formatCurrency, getCurrentMonth } from '@/lib/finance-utils';
+import { getMonthlyExpenseValue } from '@/lib/installment-utils';
 import { ArrowLeft, CreditCard } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 
@@ -11,13 +13,15 @@ export default function CardDetailPage() {
 
   const card = cards.find(c => c.id === id);
 
-  const { totalSpent, cardExpenses } = useMemo(() => {
-    const filtered = expenses.filter(e => e.card_id === id);
-    const total = filtered.reduce((sum, e) => sum + e.amount, 0);
-    return { totalSpent: total, cardExpenses: filtered };
-  }, [expenses, id]);
+  const currentMonth = getCurrentMonth();
 
-  const availableCredit = card ? card.card_limit - totalSpent : 0;
+  const { totalSpentThisMonth, cardExpenses } = useMemo(() => {
+    const filtered = expenses.filter(e => e.card_id === id);
+    const monthTotal = filtered.reduce((sum, e) => sum + getMonthlyExpenseValue(e, currentMonth), 0);
+    return { totalSpentThisMonth: monthTotal, cardExpenses: filtered };
+  }, [expenses, id, currentMonth]);
+
+  const availableCredit = card ? card.card_limit - totalSpentThisMonth : 0;
 
   if (!card) {
     return (
@@ -50,15 +54,15 @@ export default function CardDetailPage() {
           <div className="grid grid-cols-3 gap-3 text-center">
             <div>
               <p className="text-xs text-muted-foreground">Limite</p>
-              <p className="text-sm font-bold">R$ {card.card_limit.toFixed(2).replace('.', ',')}</p>
+              <p className="text-sm font-bold">{formatCurrency(card.card_limit)}</p>
             </div>
             <div>
-              <p className="text-xs text-muted-foreground">Usado</p>
-              <p className="text-sm font-bold text-destructive">R$ {totalSpent.toFixed(2).replace('.', ',')}</p>
+              <p className="text-xs text-muted-foreground">Usado (mês)</p>
+              <p className="text-sm font-bold text-destructive">{formatCurrency(totalSpentThisMonth)}</p>
             </div>
             <div>
               <p className="text-xs text-muted-foreground">Disponível</p>
-              <p className="text-sm font-bold text-primary">R$ {availableCredit.toFixed(2).replace('.', ',')}</p>
+              <p className="text-sm font-bold text-primary">{formatCurrency(availableCredit)}</p>
             </div>
           </div>
         </CardContent>
@@ -76,7 +80,7 @@ export default function CardDetailPage() {
                   <p className="text-sm font-medium">{exp.description}</p>
                   <p className="text-xs text-muted-foreground">{exp.date}{exp.installment_total ? ` • ${exp.installment_number}/${exp.installment_total}` : ''}</p>
                 </div>
-                <p className="text-sm font-bold">R$ {exp.amount.toFixed(2).replace('.', ',')}</p>
+                <p className="text-sm font-bold">{formatCurrency(exp.installment_total && exp.installment_total > 1 ? exp.amount / exp.installment_total : exp.amount)}</p>
               </Card>
             ))}
           </div>
