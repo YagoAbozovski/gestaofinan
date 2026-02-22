@@ -2,6 +2,7 @@ import { useNavigate } from 'react-router-dom';
 import { useFinance } from '@/contexts/FinanceContext';
 import { useAuth } from '@/contexts/AuthContext';
 import { formatCurrency, getCurrentMonth, formatMonth } from '@/lib/finance-utils';
+import { getMonthlyTotal, getActiveExpensesForMonth, getFutureCommitments } from '@/lib/installment-utils';
 import { Plus, CreditCard, CalendarClock, Wallet, Sparkles } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -11,8 +12,8 @@ export default function HomePage() {
   const { profile } = useAuth();
   const navigate = useNavigate();
   const currentMonth = getCurrentMonth();
-  const monthExpenses = getExpensesForMonth(currentMonth);
-  const totalSpent = monthExpenses.reduce((s, e) => s + e.amount, 0);
+  const totalSpent = getMonthlyTotal(expenses, currentMonth);
+  const monthExpenses = getActiveExpensesForMonth(expenses, currentMonth);
   const now = new Date();
 
   // Upcoming recurring bills (next 7 days, not yet paid this month)
@@ -28,15 +29,9 @@ export default function HomePage() {
     .filter(b => !b.paidMonths.includes(currentMonth))
     .reduce((s, b) => s + b.amount, 0);
 
-  // Future installments (months ahead)
-  const nextMonths = [1, 2, 3].map(n => {
-    const d = new Date();
-    d.setMonth(d.getMonth() + n);
-    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
-  });
-  const futureInstallmentsTotal = expenses
-    .filter(e => nextMonths.some(m => e.date.startsWith(m)) && e.installment_group_id)
-    .reduce((s, e) => s + e.amount, 0);
+  // Future installments using installment-aware calculation
+  const futureCommitments = getFutureCommitments(expenses, recurringBills, 3);
+  const futureInstallmentsTotal = futureCommitments.reduce((s, c) => s + c.installmentsTotal, 0);
 
   // Upcoming card due dates
   const upcomingCards = cards
@@ -152,6 +147,28 @@ export default function HomePage() {
         </div>
       )}
 
+      {/* Future commitments - only when has data */}
+      {hasData && futureCommitments.some(c => c.total > 0) && (
+        <div>
+          <h2 className="text-sm font-semibold text-muted-foreground mb-2">Compromissos futuros</h2>
+          <div className="space-y-2">
+            {futureCommitments.filter(c => c.total > 0).map(c => (
+              <Card key={c.month} className="p-3 flex items-center justify-between">
+                <div>
+                  <p className="text-sm font-medium capitalize">{formatMonth(c.month)}</p>
+                  <p className="text-xs text-muted-foreground">
+                    {c.installmentsTotal > 0 ? `Parcelas: ${formatCurrency(c.installmentsTotal)}` : ''}
+                    {c.installmentsTotal > 0 && c.recurringTotal > 0 ? ' • ' : ''}
+                    {c.recurringTotal > 0 ? `Fixos: ${formatCurrency(c.recurringTotal)}` : ''}
+                  </p>
+                </div>
+                <p className="text-sm font-bold">{formatCurrency(c.total)}</p>
+              </Card>
+            ))}
+          </div>
+        </div>
+      )}
+
       {/* Recent expenses - only when has data */}
       {hasData && monthExpenses.length > 0 && (
         <div>
@@ -160,15 +177,18 @@ export default function HomePage() {
             <button onClick={() => navigate('/summary')} className="text-xs text-primary font-medium">Ver todos</button>
           </div>
           <div className="space-y-2">
-            {monthExpenses.slice(0, 5).map(exp => {
+          {monthExpenses.slice(0, 5).map(exp => {
               const cat = categories.find(c => c.id === exp.category_id);
               return (
                 <Card key={exp.id} className="p-3 flex items-center justify-between">
                   <div>
                     <p className="text-sm font-medium">{exp.description}</p>
-                    <p className="text-xs text-muted-foreground">{cat?.name || 'Outros'}</p>
+                    <p className="text-xs text-muted-foreground">
+                      {cat?.name || 'Outros'}
+                      {exp.installment_total && exp.installment_total > 1 ? ` • parcela ${formatCurrency(exp.monthlyValue)}` : ''}
+                    </p>
                   </div>
-                  <p className="text-sm font-semibold text-increase">{formatCurrency(exp.amount)}</p>
+                  <p className="text-sm font-semibold text-increase">{formatCurrency(exp.monthlyValue)}</p>
                 </Card>
               );
             })}
