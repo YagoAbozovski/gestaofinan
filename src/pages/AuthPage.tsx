@@ -35,11 +35,6 @@ export default function AuthPage() {
           : error.message,
         variant: 'destructive',
       });
-    } else if (mode === 'signup') {
-      toast({
-        title: 'Conta criada!',
-        description: 'Verifique seu e-mail para confirmar o cadastro.',
-      });
     }
   };
 
