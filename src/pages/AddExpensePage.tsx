@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useCallback, memo } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { useFinance } from '@/contexts/FinanceContext';
 import { Button } from '@/components/ui/button';
@@ -20,7 +20,9 @@ const PAYMENT_METHODS = [
 export default function AddExpensePage() {
   const { cards, categories, addExpense } = useFinance();
   const navigate = useNavigate();
-  const [date, setDate] = useState(format(new Date(), 'yyyy-MM-dd'));
+
+  // All form state is fully local — changes here never trigger auth/navigation
+  const [date, setDate] = useState(() => format(new Date(), 'yyyy-MM-dd'));
   const [description, setDescription] = useState('');
   const [amount, setAmount] = useState('');
   const [paymentMethod, setPaymentMethod] = useState('pix');
@@ -29,12 +31,33 @@ export default function AddExpensePage() {
   const [installments, setInstallments] = useState('1');
   const [saved, setSaved] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [validationError, setValidationError] = useState('');
 
   const isCredit = paymentMethod === 'credit';
   const numInstallments = parseInt(installments) || 1;
-  const [validationError, setValidationError] = useState('');
 
-  const handleSubmit = async () => {
+  const handlePaymentMethodChange = useCallback((value: string) => {
+    setPaymentMethod(value);
+    // Reset card when switching away from credit
+    if (value !== 'credit') {
+      setCardId('');
+      setInstallments('1');
+    }
+    setValidationError('');
+  }, []);
+
+  const handleCardChange = useCallback((value: string) => {
+    // Only update cardId — no side effects, no navigation
+    setCardId(value);
+    setValidationError('');
+  }, []);
+
+  const handleCategoryChange = useCallback((id: string) => {
+    setCategoryId(id);
+    setValidationError('');
+  }, []);
+
+  const handleSubmit = useCallback(async () => {
     if (!description || !amount) {
       setValidationError('Preencha a descrição e o valor.');
       return;
@@ -66,7 +89,7 @@ export default function AddExpensePage() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [description, amount, categoryId, isCredit, cards.length, cardId, date, paymentMethod, numInstallments, addExpense, navigate]);
 
   if (saved) {
     return (
@@ -125,8 +148,9 @@ export default function AddExpensePage() {
           <div className="grid grid-cols-4 gap-2 mt-1">
             {PAYMENT_METHODS.map(m => (
               <button
+                type="button"
                 key={m.value}
-                onClick={() => setPaymentMethod(m.value)}
+                onClick={() => handlePaymentMethodChange(m.value)}
                 className={cn(
                   "p-2 rounded-lg border text-xs font-medium text-center transition-all",
                   paymentMethod === m.value
@@ -140,11 +164,14 @@ export default function AddExpensePage() {
           </div>
         </div>
 
+        {/* Card selector — completely independent from date */}
         {isCredit && cards.length > 0 && (
           <div>
             <Label className="text-xs text-muted-foreground">Cartão</Label>
-            <Select value={cardId} onValueChange={setCardId}>
-              <SelectTrigger className="mt-1"><SelectValue placeholder="Selecione o cartão" /></SelectTrigger>
+            <Select value={cardId} onValueChange={handleCardChange}>
+              <SelectTrigger className="mt-1">
+                <SelectValue placeholder="Selecione o cartão" />
+              </SelectTrigger>
               <SelectContent>
                 {cards.map(c => (
                   <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>
@@ -194,8 +221,9 @@ export default function AddExpensePage() {
             <div className="grid grid-cols-4 gap-2 mt-1">
               {categories.map(cat => (
                 <button
+                  type="button"
                   key={cat.id}
-                  onClick={() => { setCategoryId(cat.id); setValidationError(''); }}
+                  onClick={() => handleCategoryChange(cat.id)}
                   className={cn(
                     "p-2 rounded-lg border text-xs font-medium text-center transition-all",
                     categoryId === cat.id
@@ -218,6 +246,7 @@ export default function AddExpensePage() {
         )}
 
         <Button
+          type="button"
           onClick={handleSubmit}
           className="w-full h-12 text-base font-semibold"
           disabled={loading || categories.length === 0}
