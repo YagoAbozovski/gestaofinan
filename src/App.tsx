@@ -31,9 +31,13 @@ function AppRoutes() {
     );
   }
 
+  // Not authenticated -> login
   if (!user) return <AuthPage />;
+
+  // Authenticated but no account yet -> onboarding
   if (!profile?.account_id) return <OnboardingPage />;
 
+  // Authenticated with account -> app, always default to "/"
   return (
     <FinanceProvider>
       <AppLayout>
@@ -46,7 +50,7 @@ function AppRoutes() {
           <Route path="/caixinha" element={<CaixinhaPage />} />
           <Route path="/settings" element={<SettingsPage />} />
           <Route path="/card/:id" element={<CardDetailPage />} />
-          <Route path="*" element={<NotFound />} />
+          <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </AppLayout>
     </FinanceProvider>
