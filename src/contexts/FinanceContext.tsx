@@ -111,37 +111,42 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
   const loadAll = useCallback(async () => {
     if (!accountId) { setLoading(false); return; }
     setLoading(true);
-    const [
-      { data: accData },
-      { data: cardsData },
-      { data: catsData },
-      { data: billsData },
-      { data: paymentsData },
-      { data: expData },
-      { data: caixData },
-    ] = await Promise.all([
-      supabase.from('accounts').select('*').eq('id', accountId).single(),
-      supabase.from('cards').select('*').eq('account_id', accountId).order('created_at'),
-      supabase.from('categories').select('*').eq('account_id', accountId).order('name'),
-      supabase.from('recurring_bills').select('*').eq('account_id', accountId).order('due_day'),
-      supabase.from('bill_payments').select('*'),
-      supabase.from('expenses').select('*').eq('account_id', accountId).order('date', { ascending: false }),
-      supabase.from('caixinha_deposits').select('*').eq('account_id', accountId).order('date', { ascending: false }),
-    ]);
+    try {
+      const [
+        { data: accData },
+        { data: cardsData },
+        { data: catsData },
+        { data: billsData },
+        { data: paymentsData },
+        { data: expData },
+        { data: caixData },
+      ] = await Promise.all([
+        supabase.from('accounts').select('*').eq('id', accountId).single(),
+        supabase.from('cards').select('*').eq('account_id', accountId).order('created_at'),
+        supabase.from('categories').select('*').eq('account_id', accountId).order('name'),
+        supabase.from('recurring_bills').select('*').eq('account_id', accountId).order('due_day'),
+        supabase.from('bill_payments').select('*'),
+        supabase.from('expenses').select('*').eq('account_id', accountId).order('date', { ascending: false }),
+        supabase.from('caixinha_deposits').select('*').eq('account_id', accountId).order('date', { ascending: false }),
+      ]);
 
-    if (accData) setAccount(accData as Account);
-    if (cardsData) setCards(cardsData as Card[]);
-    if (catsData) setCategories(catsData as Category[]);
-    if (billsData && paymentsData) {
-      const bills = (billsData as any[]).map(b => ({
-        ...b,
-        paidMonths: paymentsData.filter((p: any) => p.bill_id === b.id).map((p: any) => p.paid_month),
-      }));
-      setRecurringBills(bills);
+      if (accData) setAccount(accData as Account);
+      if (cardsData) setCards(cardsData as Card[]);
+      if (catsData) setCategories(catsData as Category[]);
+      if (billsData && paymentsData) {
+        const bills = (billsData as any[]).map(b => ({
+          ...b,
+          paidMonths: paymentsData.filter((p: any) => p.bill_id === b.id).map((p: any) => p.paid_month),
+        }));
+        setRecurringBills(bills);
+      }
+      if (expData) setExpenses(expData as Expense[]);
+      if (caixData) setCaixinhaDeposits(caixData as CaixinhaDeposit[]);
+    } catch (e) {
+      console.error('Finance data load error:', e);
+    } finally {
+      setLoading(false);
     }
-    if (expData) setExpenses(expData as Expense[]);
-    if (caixData) setCaixinhaDeposits(caixData as CaixinhaDeposit[]);
-    setLoading(false);
   }, [accountId]);
 
   useEffect(() => { loadAll(); }, [loadAll]);
