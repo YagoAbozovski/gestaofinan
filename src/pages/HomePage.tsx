@@ -2,7 +2,7 @@ import { useNavigate } from 'react-router-dom';
 import { useFinance } from '@/contexts/FinanceContext';
 import { useAuth } from '@/contexts/AuthContext';
 import { formatCurrency, getCurrentMonth, formatMonth } from '@/lib/finance-utils';
-import { getMonthlyTotal, getActiveExpensesForMonth, getFutureCommitments } from '@/lib/installment-utils';
+import { getMonthlyTotal, getActiveExpensesForMonth } from '@/lib/installment-utils';
 import { Plus, CreditCard, CalendarClock, Wallet, Sparkles } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -29,9 +29,8 @@ export default function HomePage() {
     .filter(b => !b.paidMonths.includes(currentMonth))
     .reduce((s, b) => s + b.amount, 0);
 
-  // Future installments using installment-aware calculation
-  const futureCommitments = getFutureCommitments(expenses, recurringBills, 3);
-  const futureInstallmentsTotal = futureCommitments.reduce((s, c) => s + c.installmentsTotal, 0);
+  // Future recurring total for "a pagar" calculation
+  const futureInstallmentsTotal = 0;
 
   // Upcoming card due dates
   const upcomingCards = cards
@@ -147,27 +146,7 @@ export default function HomePage() {
         </div>
       )}
 
-      {/* Future commitments - only when has data */}
-      {hasData && futureCommitments.some(c => c.total > 0) && (
-        <div>
-          <h2 className="text-sm font-semibold text-muted-foreground mb-2">Compromissos futuros</h2>
-          <div className="space-y-2">
-            {futureCommitments.filter(c => c.total > 0).map(c => (
-              <Card key={c.month} className="p-3 flex items-center justify-between">
-                <div>
-                  <p className="text-sm font-medium capitalize">{formatMonth(c.month)}</p>
-                  <p className="text-xs text-muted-foreground">
-                    {c.installmentsTotal > 0 ? `Parcelas: ${formatCurrency(c.installmentsTotal)}` : ''}
-                    {c.installmentsTotal > 0 && c.recurringTotal > 0 ? ' • ' : ''}
-                    {c.recurringTotal > 0 ? `Fixos: ${formatCurrency(c.recurringTotal)}` : ''}
-                  </p>
-                </div>
-                <p className="text-sm font-bold">{formatCurrency(c.total)}</p>
-              </Card>
-            ))}
-          </div>
-        </div>
-      )}
+
 
       {/* Recent expenses - only when has data */}
       {hasData && monthExpenses.length > 0 && (
