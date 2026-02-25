@@ -48,6 +48,20 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     isMounted.current = true;
+    let hasResolved = false;
+
+    const resolveLoading = () => {
+      if (!hasResolved && isMounted.current) {
+        hasResolved = true;
+        setLoading(false);
+      }
+    };
+
+    // Failsafe: never stay loading longer than 8 seconds
+    const timeout = setTimeout(() => {
+      console.warn('Auth init timeout – forcing loading to false');
+      resolveLoading();
+    }, 8000);
 
     const initializeAuth = async () => {
       try {
@@ -56,7 +70,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setSession(initialSession);
         setUser(initialSession?.user ?? null);
         if (initialSession?.user) {
-          await fetchProfile(initialSession.user.id);
+          // Profile fetch is best-effort; don't block boot
+          try {
+            await fetchProfile(initialSession.user.id);
+          } catch (profileErr) {
+            console.error('Profile fetch failed during init:', profileErr);
+          }
         } else {
           setProfile(null);
         }
@@ -68,7 +87,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           setProfile(null);
         }
       } finally {
-        if (isMounted.current) setLoading(false);
+        resolveLoading();
+        clearTimeout(timeout);
       }
     };
 
@@ -80,9 +100,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setSession(newSession);
         setUser(newSession?.user ?? null);
         if (newSession?.user) {
-          // Fetch profile synchronously (not via setTimeout) to prevent
-          // a brief null-profile state that causes wrong redirects
-          await fetchProfile(newSession.user.id);
+          try {
+            await fetchProfile(newSession.user.id);
+          } catch (e) {
+            console.error('Profile fetch error on auth change:', e);
+          }
         } else {
           setProfile(null);
         }
@@ -91,6 +113,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     return () => {
       isMounted.current = false;
+      clearTimeout(timeout);
       subscription.unsubscribe();
     };
   }, [fetchProfile]);
