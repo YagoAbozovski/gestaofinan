@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
 import { supabase } from '@/integrations/supabase/client';
 import { Button } from '@/components/ui/button';
@@ -14,11 +14,49 @@ export default function OnboardingPage() {
   const { toast } = useToast();
   const [accountName, setAccountName] = useState('Minha Conta');
   const [loading, setLoading] = useState(false);
+  const [checking, setChecking] = useState(true);
+
+  // Check if account already exists to prevent false onboarding
+  useEffect(() => {
+    if (!user) { setChecking(false); return; }
+    const check = async () => {
+      try {
+        const { data } = await supabase
+          .from('accounts')
+          .select('id')
+          .eq('user_id', user.id)
+          .maybeSingle();
+        if (data) {
+          // Account exists — update profile and redirect
+          await supabase.from('profiles').update({ account_id: data.id }).eq('id', user.id);
+          await refreshProfile();
+          return; // profile refresh will route to Dashboard
+        }
+      } catch (e) {
+        console.error('Account check error:', e);
+      }
+      setChecking(false);
+    };
+    check();
+  }, [user, refreshProfile]);
 
   const createAccount = async () => {
     if (!user) return;
     setLoading(true);
     try {
+      // Double-check: account may have been created in another tab
+      const { data: existing } = await supabase
+        .from('accounts')
+        .select('id')
+        .eq('user_id', user.id)
+        .maybeSingle();
+      if (existing) {
+        await supabase.from('profiles').update({ account_id: existing.id }).eq('id', user.id);
+        await refreshProfile();
+        setLoading(false);
+        return;
+      }
+
       const { data: account, error: accError } = await supabase
         .from('accounts')
         .insert({ user_id: user.id, name: accountName })
@@ -38,6 +76,14 @@ export default function OnboardingPage() {
     }
     setLoading(false);
   };
+
+  if (checking) {
+    return (
+      <div className="min-h-screen flex items-center justify-center">
+        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary" />
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen flex flex-col items-center justify-center bg-background px-4 py-8">
