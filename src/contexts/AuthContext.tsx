@@ -149,10 +149,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   const signOut = async () => {
-    await supabase.auth.signOut();
-    setUser(null);
-    setSession(null);
-    setProfile(null);
+    try {
+      // Clear state first so UI reacts immediately
+      setUser(null);
+      setSession(null);
+      setProfile(null);
+      await supabase.auth.signOut();
+    } catch (e) {
+      console.error('Sign out error:', e);
+      // Even if signOut fails, state is already cleared so user sees Login
+    }
   };
 
   return (
