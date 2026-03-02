@@ -67,21 +67,37 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       try {
         const { data: { session: initialSession } } = await supabase.auth.getSession();
         if (!isMounted.current) return;
-        setSession(initialSession);
-        setUser(initialSession?.user ?? null);
-        if (initialSession?.user) {
-          // Profile fetch is best-effort; don't block boot
-          try {
-            await fetchProfile(initialSession.user.id);
-          } catch (profileErr) {
-            console.error('Profile fetch failed during init:', profileErr);
+
+        if (initialSession) {
+          // Validate session by checking with the server
+          const { data: { user: validatedUser }, error: userError } = await supabase.auth.getUser();
+          if (!isMounted.current) return;
+
+          if (userError || !validatedUser) {
+            // Session is stale/invalid — force logout
+            console.warn('Session invalid, forcing sign out:', userError?.message);
+            await supabase.auth.signOut();
+            setSession(null);
+            setUser(null);
+            setProfile(null);
+          } else {
+            setSession(initialSession);
+            setUser(validatedUser);
+            try {
+              await fetchProfile(validatedUser.id);
+            } catch (profileErr) {
+              console.error('Profile fetch failed during init:', profileErr);
+            }
           }
         } else {
+          setSession(null);
+          setUser(null);
           setProfile(null);
         }
       } catch (e) {
         console.error('Auth init error:', e);
         if (isMounted.current) {
+          try { await supabase.auth.signOut(); } catch {}
           setSession(null);
           setUser(null);
           setProfile(null);
