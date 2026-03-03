@@ -205,25 +205,61 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
     if (!accountId || !user) return;
     const n = exp.installments && exp.installments > 1 ? exp.installments : null;
 
-    const { error } = await supabase.from('expenses').insert({
-      account_id: accountId,
-      created_by: user.id,
-      date: exp.date,
-      description: exp.description,
-      amount: exp.amount,
-      payment_method: exp.payment_method,
-      card_id: exp.card_id || null,
-      category_id: exp.category_id,
-      installment_number: n ? 1 : null,
-      installment_total: n,
-    });
+    if (n && n > 1) {
+      // Generate one record per installment
+      const installmentValue = Math.round((exp.amount / n) * 100) / 100;
+      const purchaseDate = new Date(exp.date + 'T00:00:00');
+      const groupId = crypto.randomUUID();
 
-    if (error) throw error;
+      const rows = Array.from({ length: n }, (_, i) => {
+        // First installment = month AFTER purchase date
+        const dueDate = new Date(purchaseDate.getFullYear(), purchaseDate.getMonth() + 1 + i, 1);
+        const dueDateStr = `${dueDate.getFullYear()}-${String(dueDate.getMonth() + 1).padStart(2, '0')}-01`;
+        return {
+          account_id: accountId,
+          created_by: user.id,
+          date: dueDateStr,
+          description: exp.description,
+          amount: installmentValue,
+          payment_method: exp.payment_method,
+          card_id: exp.card_id || null,
+          category_id: exp.category_id,
+          installment_group_id: groupId,
+          installment_number: i + 1,
+          installment_total: n,
+        };
+      });
+
+      const { error } = await supabase.from('expenses').insert(rows);
+      if (error) throw error;
+    } else {
+      // Single expense
+      const { error } = await supabase.from('expenses').insert({
+        account_id: accountId,
+        created_by: user.id,
+        date: exp.date,
+        description: exp.description,
+        amount: exp.amount,
+        payment_method: exp.payment_method,
+        card_id: exp.card_id || null,
+        category_id: exp.category_id,
+        installment_number: null,
+        installment_total: null,
+      });
+      if (error) throw error;
+    }
+
     await loadAll();
   };
 
   const deleteExpense = async (id: string) => {
-    await supabase.from('expenses').delete().eq('id', id);
+    // If part of an installment group, delete all installments
+    const expense = expenses.find(e => e.id === id);
+    if (expense?.installment_group_id) {
+      await supabase.from('expenses').delete().eq('installment_group_id', expense.installment_group_id);
+    } else {
+      await supabase.from('expenses').delete().eq('id', id);
+    }
     await loadAll();
   };
 
