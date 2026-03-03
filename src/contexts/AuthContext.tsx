@@ -46,6 +46,30 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (user) await fetchProfile(user.id);
   }, [user, fetchProfile]);
 
+  const clearCorruptedSession = useCallback(() => {
+    // Remove all Supabase auth keys from storage
+    Object.keys(localStorage).forEach(key => {
+      if (key.startsWith('sb-') || key.includes('supabase')) {
+        localStorage.removeItem(key);
+      }
+    });
+    Object.keys(sessionStorage).forEach(key => {
+      if (key.startsWith('sb-') || key.includes('supabase')) {
+        sessionStorage.removeItem(key);
+      }
+    });
+  }, []);
+
+  const forceCleanLogout = useCallback(async () => {
+    try { await supabase.auth.signOut(); } catch {}
+    clearCorruptedSession();
+    if (isMounted.current) {
+      setSession(null);
+      setUser(null);
+      setProfile(null);
+    }
+  }, [clearCorruptedSession]);
+
   useEffect(() => {
     isMounted.current = true;
     let hasResolved = false;
@@ -57,29 +81,31 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
     };
 
-    // Failsafe: never stay loading longer than 8 seconds
     const timeout = setTimeout(() => {
       console.warn('Auth init timeout – forcing loading to false');
-      resolveLoading();
+      forceCleanLogout().finally(resolveLoading);
     }, 8000);
 
     const initializeAuth = async () => {
       try {
-        const { data: { session: initialSession } } = await supabase.auth.getSession();
+        const { data: { session: initialSession }, error: sessionError } = await supabase.auth.getSession();
         if (!isMounted.current) return;
 
+        if (sessionError) {
+          console.warn('Session restore failed:', sessionError.message);
+          await forceCleanLogout();
+          resolveLoading();
+          clearTimeout(timeout);
+          return;
+        }
+
         if (initialSession) {
-          // Validate session by checking with the server
           const { data: { user: validatedUser }, error: userError } = await supabase.auth.getUser();
           if (!isMounted.current) return;
 
           if (userError || !validatedUser) {
-            // Session is stale/invalid — force logout
-            console.warn('Session invalid, forcing sign out:', userError?.message);
-            await supabase.auth.signOut();
-            setSession(null);
-            setUser(null);
-            setProfile(null);
+            console.warn('Session invalid, forcing clean logout:', userError?.message);
+            await forceCleanLogout();
           } else {
             setSession(initialSession);
             setUser(validatedUser);
@@ -96,12 +122,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         }
       } catch (e) {
         console.error('Auth init error:', e);
-        if (isMounted.current) {
-          try { await supabase.auth.signOut(); } catch {}
-          setSession(null);
-          setUser(null);
-          setProfile(null);
-        }
+        if (isMounted.current) await forceCleanLogout();
       } finally {
         resolveLoading();
         clearTimeout(timeout);
@@ -111,16 +132,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     initializeAuth();
 
     const { data: { subscription } } = supabase.auth.onAuthStateChange(
-      async (_event, newSession) => {
+      (_event, newSession) => {
         if (!isMounted.current) return;
         setSession(newSession);
         setUser(newSession?.user ?? null);
-        if (newSession?.user) {
-          try {
-            await fetchProfile(newSession.user.id);
-          } catch (e) {
-            console.error('Profile fetch error on auth change:', e);
-          }
+        if (_event === 'SIGNED_OUT') {
+          clearCorruptedSession();
+          setProfile(null);
+        } else if (newSession?.user) {
+          // Fire-and-forget profile fetch
+          fetchProfile(newSession.user.id).catch(e =>
+            console.error('Profile fetch error on auth change:', e)
+          );
         } else {
           setProfile(null);
         }
@@ -132,7 +155,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       clearTimeout(timeout);
       subscription.unsubscribe();
     };
-  }, [fetchProfile]);
+  }, [fetchProfile, forceCleanLogout, clearCorruptedSession]);
 
   const signUp = async (email: string, password: string, name: string) => {
     const { error } = await supabase.auth.signUp({
@@ -150,14 +173,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const signOut = async () => {
     try {
-      // Clear state first so UI reacts immediately
       setUser(null);
       setSession(null);
       setProfile(null);
       await supabase.auth.signOut();
+      clearCorruptedSession();
     } catch (e) {
       console.error('Sign out error:', e);
-      // Even if signOut fails, state is already cleared so user sees Login
+      clearCorruptedSession();
     }
   };
 
