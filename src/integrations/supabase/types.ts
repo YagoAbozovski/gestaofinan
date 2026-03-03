@@ -242,6 +242,57 @@ export type Database = {
           },
         ]
       }
+      invoices: {
+        Row: {
+          account_id: string
+          amount_paid: number
+          card_id: string
+          created_at: string | null
+          id: string
+          month: number
+          status: string
+          total_amount: number
+          year: number
+        }
+        Insert: {
+          account_id: string
+          amount_paid?: number
+          card_id: string
+          created_at?: string | null
+          id?: string
+          month: number
+          status?: string
+          total_amount?: number
+          year: number
+        }
+        Update: {
+          account_id?: string
+          amount_paid?: number
+          card_id?: string
+          created_at?: string | null
+          id?: string
+          month?: number
+          status?: string
+          total_amount?: number
+          year?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "invoices_account_id_fkey"
+            columns: ["account_id"]
+            isOneToOne: false
+            referencedRelation: "accounts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "invoices_card_id_fkey"
+            columns: ["card_id"]
+            isOneToOne: false
+            referencedRelation: "cards"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       profiles: {
         Row: {
           account_id: string | null
