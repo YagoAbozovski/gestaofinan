@@ -1,4 +1,4 @@
-import { useState, useCallback, memo } from 'react';
+import { useState, useCallback } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { useFinance } from '@/contexts/FinanceContext';
 import { Button } from '@/components/ui/button';
@@ -9,6 +9,7 @@ import { ArrowLeft, Check, AlertCircle } from 'lucide-react';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { format } from 'date-fns';
 import { cn } from '@/lib/utils';
+import React from 'react';
 
 const PAYMENT_METHODS = [
   { value: 'pix', label: 'Pix' },
@@ -17,11 +18,41 @@ const PAYMENT_METHODS = [
   { value: 'credit', label: 'Cartão' },
 ];
 
-export default function AddExpensePage() {
-  const { cards, categories, addExpense } = useFinance();
+// Error boundary to prevent crashes from bubbling up
+class ExpenseFormErrorBoundary extends React.Component<
+  { children: React.ReactNode },
+  { hasError: boolean }
+> {
+  constructor(props: { children: React.ReactNode }) {
+    super(props);
+    this.state = { hasError: false };
+  }
+  static getDerivedStateFromError() {
+    return { hasError: true };
+  }
+  componentDidCatch(error: Error) {
+    console.error('ExpenseForm crash caught:', error);
+  }
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="flex flex-col items-center justify-center min-h-[60vh] gap-4">
+          <AlertCircle className="h-10 w-10 text-destructive" />
+          <p className="text-sm text-muted-foreground">Erro ao carregar formulário.</p>
+          <Button variant="outline" onClick={() => this.setState({ hasError: false })}>
+            Tentar novamente
+          </Button>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
+function AddExpenseForm() {
+  const { cards, categories, addExpense, loading: financeLoading } = useFinance();
   const navigate = useNavigate();
 
-  // All form state is fully local — changes here never trigger auth/navigation
   const [date, setDate] = useState(() => format(new Date(), 'yyyy-MM-dd'));
   const [description, setDescription] = useState('');
   const [amount, setAmount] = useState('');
@@ -36,9 +67,11 @@ export default function AddExpensePage() {
   const isCredit = paymentMethod === 'credit';
   const numInstallments = parseInt(installments) || 1;
 
+  // Safe card lookup — never crashes on undefined
+  const selectedCard = isCredit && cardId ? cards?.find(c => c?.id === cardId) : undefined;
+
   const handlePaymentMethodChange = useCallback((value: string) => {
     setPaymentMethod(value);
-    // Reset card when switching away from credit
     if (value !== 'credit') {
       setCardId('');
       setInstallments('1');
@@ -46,8 +79,8 @@ export default function AddExpensePage() {
     setValidationError('');
   }, []);
 
+  // ONLY sets local state — no navigation, no recalculation, no side effects
   const handleCardChange = useCallback((value: string) => {
-    // Only update cardId — no side effects, no navigation
     setCardId(value);
     setValidationError('');
   }, []);
@@ -66,7 +99,8 @@ export default function AddExpensePage() {
       setValidationError('Selecione uma categoria.');
       return;
     }
-    if (isCredit && cards.length > 0 && !cardId) {
+    const safeCards = cards ?? [];
+    if (isCredit && safeCards.length > 0 && !cardId) {
       setValidationError('Selecione um cartão de crédito.');
       return;
     }
@@ -85,11 +119,12 @@ export default function AddExpensePage() {
       setSaved(true);
       setTimeout(() => navigate('/'), 800);
     } catch (err: any) {
+      console.error('Expense save error:', err);
       setValidationError(err?.message || 'Erro ao salvar gasto. Tente novamente.');
     } finally {
       setLoading(false);
     }
-  }, [description, amount, categoryId, isCredit, cards.length, cardId, date, paymentMethod, numInstallments, addExpense, navigate]);
+  }, [description, amount, categoryId, isCredit, cards, cardId, date, paymentMethod, numInstallments, addExpense, navigate]);
 
   if (saved) {
     return (
@@ -104,6 +139,10 @@ export default function AddExpensePage() {
       </div>
     );
   }
+
+  // Safe arrays — prevent undefined iteration
+  const safeCards = cards ?? [];
+  const safeCategories = categories ?? [];
 
   return (
     <div className="space-y-5 animate-fade-in">
@@ -164,8 +203,8 @@ export default function AddExpensePage() {
           </div>
         </div>
 
-        {/* Card selector — completely independent from date */}
-        {isCredit && cards.length > 0 && (
+        {/* Card selector — ONLY sets cardId, nothing else */}
+        {isCredit && safeCards.length > 0 && (
           <div>
             <Label className="text-xs text-muted-foreground">Cartão</Label>
             <Select value={cardId} onValueChange={handleCardChange}>
@@ -173,11 +212,17 @@ export default function AddExpensePage() {
                 <SelectValue placeholder="Selecione o cartão" />
               </SelectTrigger>
               <SelectContent>
-                {cards.map(c => (
-                  <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>
-                ))}
+                {safeCards.map(c => c?.id ? (
+                  <SelectItem key={c.id} value={c.id}>{c.name ?? 'Cartão'}</SelectItem>
+                ) : null)}
               </SelectContent>
             </Select>
+            {/* Show selected card name as confirmation — no calculations */}
+            {selectedCard && (
+              <p className="text-xs text-muted-foreground mt-1">
+                Cartão: {selectedCard.name}
+              </p>
+            )}
           </div>
         )}
 
@@ -206,7 +251,7 @@ export default function AddExpensePage() {
         {/* Category */}
         <div>
           <Label className="text-xs text-muted-foreground">Categoria</Label>
-          {categories.length === 0 ? (
+          {safeCategories.length === 0 ? (
             <Alert className="mt-2">
               <AlertCircle className="h-4 w-4" />
               <AlertDescription>
@@ -219,7 +264,7 @@ export default function AddExpensePage() {
             </Alert>
           ) : (
             <div className="grid grid-cols-4 gap-2 mt-1">
-              {categories.map(cat => (
+              {safeCategories.map(cat => cat?.id ? (
                 <button
                   type="button"
                   key={cat.id}
@@ -233,7 +278,7 @@ export default function AddExpensePage() {
                 >
                   {cat.name}
                 </button>
-              ))}
+              ) : null)}
             </div>
           )}
         </div>
@@ -249,11 +294,19 @@ export default function AddExpensePage() {
           type="button"
           onClick={handleSubmit}
           className="w-full h-12 text-base font-semibold"
-          disabled={loading || categories.length === 0}
+          disabled={loading || safeCategories.length === 0}
         >
           {loading ? 'Salvando...' : 'Registrar gasto'}
         </Button>
       </div>
     </div>
+  );
+}
+
+export default function AddExpensePage() {
+  return (
+    <ExpenseFormErrorBoundary>
+      <AddExpenseForm />
+    </ExpenseFormErrorBoundary>
   );
 }
