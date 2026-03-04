@@ -1,0 +1,1 @@
+CREATE INDEX IF NOT EXISTS idx_invoices_card_month_year ON public.invoices(card_id, month, year);
