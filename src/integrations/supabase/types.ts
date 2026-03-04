@@ -242,6 +242,77 @@ export type Database = {
           },
         ]
       }
+      installments: {
+        Row: {
+          account_id: string
+          amount: number
+          card_id: string
+          created_at: string | null
+          expense_id: string
+          id: string
+          installment_number: number
+          invoice_id: string
+          month: number
+          total_installments: number
+          year: number
+        }
+        Insert: {
+          account_id: string
+          amount: number
+          card_id: string
+          created_at?: string | null
+          expense_id: string
+          id?: string
+          installment_number: number
+          invoice_id: string
+          month: number
+          total_installments: number
+          year: number
+        }
+        Update: {
+          account_id?: string
+          amount?: number
+          card_id?: string
+          created_at?: string | null
+          expense_id?: string
+          id?: string
+          installment_number?: number
+          invoice_id?: string
+          month?: number
+          total_installments?: number
+          year?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "installments_account_id_fkey"
+            columns: ["account_id"]
+            isOneToOne: false
+            referencedRelation: "accounts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "installments_card_id_fkey"
+            columns: ["card_id"]
+            isOneToOne: false
+            referencedRelation: "cards"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "installments_expense_id_fkey"
+            columns: ["expense_id"]
+            isOneToOne: false
+            referencedRelation: "expenses"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "installments_invoice_id_fkey"
+            columns: ["invoice_id"]
+            isOneToOne: false
+            referencedRelation: "invoices"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       invoices: {
         Row: {
           account_id: string
@@ -384,6 +455,28 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      create_installments: {
+        Args: {
+          p_account: string
+          p_card: string
+          p_expense: string
+          p_installments: number
+          p_month: number
+          p_total: number
+          p_year: number
+        }
+        Returns: undefined
+      }
+      create_invoice_if_not_exists: {
+        Args: {
+          p_account: string
+          p_card: string
+          p_month: number
+          p_year: number
+        }
+        Returns: string
+      }
+      delete_old_financial_data: { Args: never; Returns: undefined }
       user_belongs_to_account: {
         Args: { _account_id: string; _user_id: string }
         Returns: boolean
