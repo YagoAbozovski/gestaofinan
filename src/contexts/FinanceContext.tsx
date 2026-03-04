@@ -8,6 +8,8 @@ export interface Card {
   id: string;
   name: string;
   card_limit: number;
+  credit_limit: number | null;
+  closing_day: number | null;
   due_day: number;
 }
 
@@ -40,6 +42,30 @@ export interface Expense {
   installment_total: number | null;
 }
 
+export interface Installment {
+  id: string;
+  account_id: string;
+  card_id: string;
+  expense_id: string;
+  invoice_id: string;
+  installment_number: number;
+  total_installments: number;
+  amount: number;
+  month: number;
+  year: number;
+}
+
+export interface Invoice {
+  id: string;
+  account_id: string;
+  card_id: string;
+  month: number;
+  year: number;
+  total_amount: number;
+  amount_paid: number;
+  status: string;
+}
+
 export interface CaixinhaDeposit {
   id: string;
   date: string;
@@ -60,6 +86,8 @@ interface FinanceContextType {
   categories: Category[];
   recurringBills: RecurringBill[];
   expenses: Expense[];
+  installments: Installment[];
+  invoices: Invoice[];
   caixinhaDeposits: CaixinhaDeposit[];
   loading: boolean;
   // Cards
@@ -90,6 +118,10 @@ interface FinanceContextType {
   updateMonthlyIncome: (val: number) => Promise<void>;
   // Helpers
   getExpensesForMonth: (month: string) => Expense[];
+  getInstallmentsForMonth: (month: string) => Installment[];
+  getCardUsedLimit: (cardId: string) => number;
+  getCardAvailableLimit: (cardId: string) => number;
+  getCardInvoiceForMonth: (cardId: string, month: number, year: number) => Invoice | undefined;
   getCaixinhaSaldo: () => { total: number; deposited: number; yields: number };
   refresh: () => Promise<void>;
 }
@@ -105,6 +137,8 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
   const [categories, setCategories] = useState<Category[]>([]);
   const [recurringBills, setRecurringBills] = useState<RecurringBill[]>([]);
   const [expenses, setExpenses] = useState<Expense[]>([]);
+  const [installments, setInstallments] = useState<Installment[]>([]);
+  const [invoices, setInvoices] = useState<Invoice[]>([]);
   const [caixinhaDeposits, setCaixinhaDeposits] = useState<CaixinhaDeposit[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -119,6 +153,8 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
         { data: billsData },
         { data: paymentsData },
         { data: expData },
+        { data: installmentsData },
+        { data: invoicesData },
         { data: caixData },
       ] = await Promise.all([
         supabase.from('accounts').select('*').eq('id', accountId).single(),
@@ -127,6 +163,8 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
         supabase.from('recurring_bills').select('*').eq('account_id', accountId).order('due_day'),
         supabase.from('bill_payments').select('*'),
         supabase.from('expenses').select('*').eq('account_id', accountId).order('date', { ascending: false }),
+        supabase.from('installments').select('*').eq('account_id', accountId),
+        supabase.from('invoices').select('*').eq('account_id', accountId),
         supabase.from('caixinha_deposits').select('*').eq('account_id', accountId).order('date', { ascending: false }),
       ]);
 
@@ -141,6 +179,8 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
         setRecurringBills(bills);
       }
       if (expData) setExpenses(expData as Expense[]);
+      if (installmentsData) setInstallments(installmentsData as Installment[]);
+      if (invoicesData) setInvoices(invoicesData as Invoice[]);
       if (caixData) setCaixinhaDeposits(caixData as CaixinhaDeposit[]);
     } catch (e) {
       console.error('Finance data load error:', e);
@@ -203,38 +243,12 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
     installments?: number;
   }) => {
     if (!accountId || !user) return;
-    const n = exp.installments && exp.installments > 1 ? exp.installments : null;
+    const isCredit = exp.payment_method === 'credit' && exp.card_id;
+    const n = exp.installments && exp.installments >= 1 ? exp.installments : 1;
 
-    if (n && n > 1) {
-      // Generate one record per installment
-      const installmentValue = Math.round((exp.amount / n) * 100) / 100;
-      const purchaseDate = new Date(exp.date + 'T00:00:00');
-      const groupId = crypto.randomUUID();
-
-      const rows = Array.from({ length: n }, (_, i) => {
-        // First installment = month AFTER purchase date
-        const dueDate = new Date(purchaseDate.getFullYear(), purchaseDate.getMonth() + 1 + i, 1);
-        const dueDateStr = `${dueDate.getFullYear()}-${String(dueDate.getMonth() + 1).padStart(2, '0')}-01`;
-        return {
-          account_id: accountId,
-          created_by: user.id,
-          date: dueDateStr,
-          description: exp.description,
-          amount: installmentValue,
-          payment_method: exp.payment_method,
-          card_id: exp.card_id || null,
-          category_id: exp.category_id,
-          installment_group_id: groupId,
-          installment_number: i + 1,
-          installment_total: n,
-        };
-      });
-
-      const { error } = await supabase.from('expenses').insert(rows);
-      if (error) throw error;
-    } else {
-      // Single expense
-      const { error } = await supabase.from('expenses').insert({
+    if (isCredit) {
+      // For credit card: create single expense record, then call create_installments
+      const { data: expenseData, error: expError } = await supabase.from('expenses').insert({
         account_id: accountId,
         created_by: user.id,
         date: exp.date,
@@ -242,6 +256,56 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
         amount: exp.amount,
         payment_method: exp.payment_method,
         card_id: exp.card_id || null,
+        category_id: exp.category_id,
+        installment_number: null,
+        installment_total: n > 1 ? n : null,
+      }).select('id').single();
+
+      if (expError) throw expError;
+      if (!expenseData) throw new Error('Failed to create expense');
+
+      // Determine which month the first installment goes to
+      const purchaseDate = new Date(exp.date + 'T00:00:00');
+      const card = cards.find(c => c.id === exp.card_id);
+      const closingDay = card?.closing_day ?? 25;
+
+      let firstMonth: number;
+      let firstYear: number;
+
+      if (purchaseDate.getDate() > closingDay) {
+        // After closing day: first installment goes to month+2
+        const d = new Date(purchaseDate.getFullYear(), purchaseDate.getMonth() + 2, 1);
+        firstMonth = d.getMonth() + 1;
+        firstYear = d.getFullYear();
+      } else {
+        // Before/on closing day: first installment goes to month+1
+        const d = new Date(purchaseDate.getFullYear(), purchaseDate.getMonth() + 1, 1);
+        firstMonth = d.getMonth() + 1;
+        firstYear = d.getFullYear();
+      }
+
+      // Call the SQL function to distribute installments
+      const { error: installError } = await supabase.rpc('create_installments', {
+        p_account: accountId,
+        p_card: exp.card_id!,
+        p_expense: expenseData.id,
+        p_total: exp.amount,
+        p_installments: n,
+        p_month: firstMonth,
+        p_year: firstYear,
+      });
+
+      if (installError) throw installError;
+    } else {
+      // Non-credit: single expense, no installments
+      const { error } = await supabase.from('expenses').insert({
+        account_id: accountId,
+        created_by: user.id,
+        date: exp.date,
+        description: exp.description,
+        amount: exp.amount,
+        payment_method: exp.payment_method,
+        card_id: null,
         category_id: exp.category_id,
         installment_number: null,
         installment_total: null,
@@ -253,13 +317,9 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
   };
 
   const deleteExpense = async (id: string) => {
-    // If part of an installment group, delete all installments
-    const expense = expenses.find(e => e.id === id);
-    if (expense?.installment_group_id) {
-      await supabase.from('expenses').delete().eq('installment_group_id', expense.installment_group_id);
-    } else {
-      await supabase.from('expenses').delete().eq('id', id);
-    }
+    // Delete related installments first (cascade should handle but be explicit)
+    await supabase.from('installments').delete().eq('expense_id', id);
+    await supabase.from('expenses').delete().eq('id', id);
     await loadAll();
   };
 
@@ -282,6 +342,32 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
     return expenses.filter(e => e.date.startsWith(month));
   }, [expenses]);
 
+  const getInstallmentsForMonth = useCallback((month: string) => {
+    const [yearStr, monthStr] = month.split('-');
+    const y = parseInt(yearStr);
+    const m = parseInt(monthStr);
+    return installments.filter(i => i.month === m && i.year === y);
+  }, [installments]);
+
+  const getCardUsedLimit = useCallback((cardId: string) => {
+    const now = new Date();
+    const currentMonth = now.getMonth() + 1;
+    const currentYear = now.getFullYear();
+    return installments
+      .filter(i => i.card_id === cardId && (i.year > currentYear || (i.year === currentYear && i.month >= currentMonth)))
+      .reduce((sum, i) => sum + i.amount, 0);
+  }, [installments]);
+
+  const getCardAvailableLimit = useCallback((cardId: string) => {
+    const card = cards.find(c => c.id === cardId);
+    const limit = card?.credit_limit ?? card?.card_limit ?? 0;
+    return limit - getCardUsedLimit(cardId);
+  }, [cards, getCardUsedLimit]);
+
+  const getCardInvoiceForMonth = useCallback((cardId: string, month: number, year: number) => {
+    return invoices.find(i => i.card_id === cardId && i.month === month && i.year === year);
+  }, [invoices]);
+
   const getCaixinhaSaldo = useCallback(() => {
     const deposits = caixinhaDeposits.filter(d => d.type === 'deposit');
     const totalDeposited = deposits.reduce((s, d) => s + d.amount, 0);
@@ -297,11 +383,12 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
 
   return (
     <FinanceContext.Provider value={{
-      account, cards, categories, recurringBills, expenses, caixinhaDeposits, loading,
+      account, cards, categories, recurringBills, expenses, installments, invoices, caixinhaDeposits, loading,
       addCard, deleteCard, addCategory, deleteCategory,
       addRecurringBill, deleteRecurringBill, markBillPaid, unmarkBillPaid,
       addExpense, deleteExpense, addCaixinhaDeposit, updateMonthlyIncome,
-      getExpensesForMonth, getCaixinhaSaldo, refresh: loadAll,
+      getExpensesForMonth, getInstallmentsForMonth, getCardUsedLimit, getCardAvailableLimit,
+      getCardInvoiceForMonth, getCaixinhaSaldo, refresh: loadAll,
     }}>
       {children}
     </FinanceContext.Provider>

@@ -8,13 +8,27 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 
 export default function HomePage() {
-  const { account, recurringBills, cards, expenses, categories, getExpensesForMonth } = useFinance();
+  const { account, recurringBills, cards, expenses, categories, invoices, getExpensesForMonth, getInstallmentsForMonth } = useFinance();
   const { profile } = useAuth();
   const navigate = useNavigate();
   const currentMonth = getCurrentMonth();
-  const totalSpent = getMonthlyTotal(expenses, currentMonth);
-  const monthExpenses = getActiveExpensesForMonth(expenses, currentMonth);
+  
+  // Non-credit expenses for this month
+  const nonCreditExpenses = getActiveExpensesForMonth(expenses.filter(e => e.payment_method !== 'credit'), currentMonth);
+  const nonCreditTotal = nonCreditExpenses.reduce((s, e) => s + e.monthlyValue, 0);
+
+  // Current month card invoices total
   const now = new Date();
+  const currentMonthNum = now.getMonth() + 1;
+  const currentYear = now.getFullYear();
+  const currentInvoicesTotal = invoices
+    .filter(inv => inv.month === currentMonthNum && inv.year === currentYear)
+    .reduce((s, inv) => s + inv.total_amount, 0);
+
+  const totalSpent = nonCreditTotal + currentInvoicesTotal;
+
+  // All month expenses for the list (non-credit only shown inline)
+  const monthExpenses = getActiveExpensesForMonth(expenses.filter(e => e.payment_method !== 'credit'), currentMonth);
 
   // Upcoming recurring bills (next 7 days, not yet paid this month)
   const upcomingBills = recurringBills
@@ -24,13 +38,9 @@ export default function HomePage() {
     })
     .sort((a, b) => a.due_day - b.due_day);
 
-  // All unpaid recurring bills total (for future balance)
   const futureRecurringTotal = recurringBills
     .filter(b => !b.paidMonths.includes(currentMonth))
     .reduce((s, b) => s + b.amount, 0);
-
-  // Future recurring total for "a pagar" calculation
-  const futureInstallmentsTotal = 0;
 
   // Upcoming card due dates
   const upcomingCards = cards
@@ -40,7 +50,7 @@ export default function HomePage() {
     })
     .sort((a, b) => a.due_day - b.due_day);
 
-  const totalUpcoming = futureRecurringTotal + futureInstallmentsTotal;
+  const totalUpcoming = futureRecurringTotal;
   const remaining = (account?.monthly_income ?? 0) - totalSpent - totalUpcoming;
 
   const hasData = expenses.length > 0 || recurringBills.length > 0 || cards.length > 0;
@@ -90,7 +100,7 @@ export default function HomePage() {
         </Card>
       )}
 
-      {/* Quick Stats - only when has data */}
+      {/* Quick Stats */}
       {hasData && (
         <div className="grid grid-cols-2 gap-3">
           <Card className="p-4 cursor-pointer hover:shadow-md transition-shadow" onClick={() => navigate('/summary')}>
@@ -110,7 +120,34 @@ export default function HomePage() {
         </div>
       )}
 
-      {/* Upcoming - only when has data */}
+      {/* Card invoices for current month */}
+      {hasData && currentInvoicesTotal > 0 && (
+        <div>
+          <h2 className="text-sm font-semibold text-muted-foreground mb-2">Faturas do mês</h2>
+          <div className="space-y-2">
+            {cards.map(card => {
+              const inv = invoices.find(i => i.card_id === card.id && i.month === currentMonthNum && i.year === currentYear);
+              if (!inv || inv.total_amount === 0) return null;
+              return (
+                <Card key={card.id} className="p-3 flex items-center justify-between cursor-pointer hover:shadow-md transition-shadow" onClick={() => navigate(`/card/${card.id}`)}>
+                  <div className="flex items-center gap-3">
+                    <div className="h-8 w-8 rounded-full bg-increase-soft flex items-center justify-center">
+                      <CreditCard className="h-4 w-4 text-increase" />
+                    </div>
+                    <div>
+                      <p className="text-sm font-medium">{card.name}</p>
+                      <p className="text-xs text-muted-foreground">Vence dia {card.due_day}</p>
+                    </div>
+                  </div>
+                  <p className="text-sm font-semibold">{formatCurrency(inv.total_amount)}</p>
+                </Card>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* Upcoming */}
       {hasData && (upcomingBills.length > 0 || upcomingCards.length > 0) && (
         <div>
           <h2 className="text-sm font-semibold text-muted-foreground mb-2">Próximos vencimentos</h2>
@@ -129,26 +166,28 @@ export default function HomePage() {
                 <p className="text-sm font-semibold">{formatCurrency(bill.amount)}</p>
               </Card>
             ))}
-            {upcomingCards.map(card => (
-              <Card key={card.id} className="p-3 flex items-center justify-between">
-                <div className="flex items-center gap-3">
-                  <div className="h-8 w-8 rounded-full bg-increase-soft flex items-center justify-center">
-                    <CreditCard className="h-4 w-4 text-increase" />
+            {upcomingCards.map(card => {
+              const inv = invoices.find(i => i.card_id === card.id && i.month === currentMonthNum && i.year === currentYear);
+              return (
+                <Card key={card.id} className="p-3 flex items-center justify-between cursor-pointer" onClick={() => navigate(`/card/${card.id}`)}>
+                  <div className="flex items-center gap-3">
+                    <div className="h-8 w-8 rounded-full bg-increase-soft flex items-center justify-center">
+                      <CreditCard className="h-4 w-4 text-increase" />
+                    </div>
+                    <div>
+                      <p className="text-sm font-medium">{card.name}</p>
+                      <p className="text-xs text-muted-foreground">Fatura dia {card.due_day}</p>
+                    </div>
                   </div>
-                  <div>
-                    <p className="text-sm font-medium">{card.name}</p>
-                    <p className="text-xs text-muted-foreground">Fatura dia {card.due_day}</p>
-                  </div>
-                </div>
-              </Card>
-            ))}
+                  {inv && <p className="text-sm font-semibold">{formatCurrency(inv.total_amount)}</p>}
+                </Card>
+              );
+            })}
           </div>
         </div>
       )}
 
-
-
-      {/* Recent expenses - only when has data */}
+      {/* Recent non-credit expenses */}
       {hasData && monthExpenses.length > 0 && (
         <div>
           <div className="flex items-center justify-between mb-2">
@@ -156,16 +195,13 @@ export default function HomePage() {
             <button onClick={() => navigate('/summary')} className="text-xs text-primary font-medium">Ver todos</button>
           </div>
           <div className="space-y-2">
-          {monthExpenses.slice(0, 5).map(exp => {
+            {monthExpenses.slice(0, 5).map(exp => {
               const cat = categories.find(c => c.id === exp.category_id);
               return (
                 <Card key={exp.id} className="p-3 flex items-center justify-between">
                   <div>
                     <p className="text-sm font-medium">{exp.description}</p>
-                    <p className="text-xs text-muted-foreground">
-                      {cat?.name || 'Outros'}
-                      {exp.installment_total && exp.installment_total > 1 ? ` • parcela ${formatCurrency(exp.monthlyValue)}` : ''}
-                    </p>
+                    <p className="text-xs text-muted-foreground">{cat?.name || 'Outros'}</p>
                   </div>
                   <p className="text-sm font-semibold text-increase">{formatCurrency(exp.monthlyValue)}</p>
                 </Card>

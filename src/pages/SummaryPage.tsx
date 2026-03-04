@@ -1,13 +1,13 @@
-import { useState } from 'react';
+import { useState, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useFinance } from '@/contexts/FinanceContext';
 import { formatCurrency, getCurrentMonth, formatMonth } from '@/lib/finance-utils';
-import { getMonthlyTotal, getActiveExpensesForMonth } from '@/lib/installment-utils';
+import { getActiveExpensesForMonth } from '@/lib/installment-utils';
 import { Card } from '@/components/ui/card';
-import { ArrowLeft, ChevronLeft, ChevronRight, TrendingDown, TrendingUp, CalendarClock, Repeat } from 'lucide-react';
+import { ArrowLeft, ChevronLeft, ChevronRight, TrendingDown, TrendingUp, Repeat, CreditCard } from 'lucide-react';
 
 export default function SummaryPage() {
-  const { categories, expenses, recurringBills } = useFinance();
+  const { categories, expenses, recurringBills, installments, invoices, cards } = useFinance();
   const navigate = useNavigate();
   const [monthOffset, setMonthOffset] = useState(0);
   
@@ -22,22 +22,93 @@ export default function SummaryPage() {
   const currentMonth = getCurrentMonth();
   const isFutureMonth = month > currentMonth;
 
-  const monthExpenses = getActiveExpensesForMonth(expenses, month);
-  const prevMonthExpenses = getActiveExpensesForMonth(expenses, prevMonth);
-  const totalExpenses = getMonthlyTotal(expenses, month);
+  const [yearStr, monthStr] = month.split('-');
+  const monthNum = parseInt(monthStr);
+  const yearNum = parseInt(yearStr);
 
-  // Recurring bills total (always applicable)
+  // Non-credit expenses for this month
+  const nonCreditExpenses = getActiveExpensesForMonth(
+    expenses.filter(e => e.payment_method !== 'credit'), month
+  );
+  const nonCreditTotal = nonCreditExpenses.reduce((s, e) => s + e.monthlyValue, 0);
+
+  // Installments for this month (from installments table)
+  const monthInstallments = useMemo(() => {
+    return installments.filter(i => i.month === monthNum && i.year === yearNum);
+  }, [installments, monthNum, yearNum]);
+
+  const installmentsTotal = monthInstallments.reduce((s, i) => s + i.amount, 0);
+
+  // Recurring bills total
   const recurringTotal = recurringBills.reduce((s, b) => s + b.amount, 0);
-  const totalSpent = totalExpenses + (isFutureMonth ? recurringTotal : 0);
+  const totalSpent = nonCreditTotal + installmentsTotal + (isFutureMonth ? recurringTotal : 0);
 
-  const byCategory = categories.map(cat => {
-    const catExpenses = monthExpenses.filter(e => e.category_id === cat.id);
-    const catTotal = catExpenses.reduce((s, e) => s + e.monthlyValue, 0);
-    const prevCatExpenses = prevMonthExpenses.filter(e => e.category_id === cat.id);
-    const prevTotal = prevCatExpenses.reduce((s, e) => s + e.monthlyValue, 0);
-    const diff = prevTotal > 0 ? ((catTotal - prevTotal) / prevTotal) * 100 : 0;
-    return { ...cat, total: catTotal, prevTotal, diff, count: catExpenses.length };
-  }).filter(c => c.total > 0).sort((a, b) => b.total - a.total);
+  // Previous month for comparison
+  const [prevYearStr, prevMonthStr] = prevMonth.split('-');
+  const prevMonthNum = parseInt(prevMonthStr);
+  const prevYearNum = parseInt(prevYearStr);
+
+  const prevNonCreditExpenses = getActiveExpensesForMonth(
+    expenses.filter(e => e.payment_method !== 'credit'), prevMonth
+  );
+
+  // Group by category (non-credit expenses + installments via expense lookup)
+  const byCategory = useMemo(() => {
+    const catMap: Record<string, { total: number; prevTotal: number; count: number }> = {};
+
+    // Non-credit expenses
+    nonCreditExpenses.forEach(e => {
+      if (!catMap[e.category_id]) catMap[e.category_id] = { total: 0, prevTotal: 0, count: 0 };
+      catMap[e.category_id].total += e.monthlyValue;
+      catMap[e.category_id].count++;
+    });
+
+    // Installments (look up expense for category)
+    monthInstallments.forEach(inst => {
+      const exp = expenses.find(e => e.id === inst.expense_id);
+      const catId = exp?.category_id;
+      if (catId) {
+        if (!catMap[catId]) catMap[catId] = { total: 0, prevTotal: 0, count: 0 };
+        catMap[catId].total += inst.amount;
+        catMap[catId].count++;
+      }
+    });
+
+    // Previous month for comparison
+    prevNonCreditExpenses.forEach(e => {
+      if (!catMap[e.category_id]) catMap[e.category_id] = { total: 0, prevTotal: 0, count: 0 };
+      catMap[e.category_id].prevTotal += e.monthlyValue;
+    });
+
+    const prevInstallments = installments.filter(i => i.month === prevMonthNum && i.year === prevYearNum);
+    prevInstallments.forEach(inst => {
+      const exp = expenses.find(e => e.id === inst.expense_id);
+      const catId = exp?.category_id;
+      if (catId) {
+        if (!catMap[catId]) catMap[catId] = { total: 0, prevTotal: 0, count: 0 };
+        catMap[catId].prevTotal += inst.amount;
+      }
+    });
+
+    return categories
+      .map(cat => {
+        const data = catMap[cat.id] || { total: 0, prevTotal: 0, count: 0 };
+        const diff = data.prevTotal > 0 ? ((data.total - data.prevTotal) / data.prevTotal) * 100 : 0;
+        return { ...cat, ...data, diff };
+      })
+      .filter(c => c.total > 0)
+      .sort((a, b) => b.total - a.total);
+  }, [nonCreditExpenses, monthInstallments, prevNonCreditExpenses, installments, expenses, categories, prevMonthNum, prevYearNum]);
+
+  // Card invoices for this month
+  const monthInvoices = useMemo(() => {
+    return invoices
+      .filter(inv => inv.month === monthNum && inv.year === yearNum && inv.total_amount > 0)
+      .map(inv => {
+        const card = cards.find(c => c.id === inv.card_id);
+        return { ...inv, cardName: card?.name ?? 'Cartão' };
+      });
+  }, [invoices, monthNum, yearNum, cards]);
 
   return (
     <div className="space-y-5 animate-fade-in">
@@ -48,7 +119,7 @@ export default function SummaryPage() {
         <h1 className="text-lg font-bold">Resumo do Mês</h1>
       </div>
 
-      {/* Month Selector - allows future */}
+      {/* Month Selector */}
       <div className="flex items-center justify-between">
         <button onClick={() => setMonthOffset(o => o - 1)} className="p-2 text-muted-foreground">
           <ChevronLeft className="h-5 w-5" />
@@ -63,14 +134,32 @@ export default function SummaryPage() {
       <Card className="p-5 text-center">
         <p className="text-sm text-muted-foreground">{isFutureMonth ? 'Total previsto' : 'Total gasto'}</p>
         <p className="text-3xl font-bold mt-1">{formatCurrency(totalSpent)}</p>
-        {isFutureMonth && totalExpenses > 0 && recurringTotal > 0 && (
-          <div className="flex items-center justify-center gap-3 mt-2 text-xs text-muted-foreground">
-            <span>Parcelas: {formatCurrency(totalExpenses)}</span>
-            <span>•</span>
-            <span>Fixos: {formatCurrency(recurringTotal)}</span>
-          </div>
-        )}
+        <div className="flex items-center justify-center gap-3 mt-2 text-xs text-muted-foreground flex-wrap">
+          {nonCreditTotal > 0 && <span>Gastos: {formatCurrency(nonCreditTotal)}</span>}
+          {installmentsTotal > 0 && <span>Parcelas: {formatCurrency(installmentsTotal)}</span>}
+          {isFutureMonth && recurringTotal > 0 && <span>Fixos: {formatCurrency(recurringTotal)}</span>}
+        </div>
       </Card>
+
+      {/* Card invoices */}
+      {monthInvoices.length > 0 && (
+        <div>
+          <h2 className="text-sm font-semibold text-muted-foreground mb-2">Faturas de cartão</h2>
+          <div className="space-y-2">
+            {monthInvoices.map(inv => (
+              <Card key={inv.id} className="p-3 flex items-center justify-between cursor-pointer hover:shadow-md transition-shadow" onClick={() => navigate(`/card/${inv.card_id}`)}>
+                <div className="flex items-center gap-3">
+                  <div className="h-8 w-8 rounded-full bg-muted flex items-center justify-center">
+                    <CreditCard className="h-4 w-4 text-muted-foreground" />
+                  </div>
+                  <p className="text-sm font-medium">{inv.cardName}</p>
+                </div>
+                <p className="text-sm font-semibold">{formatCurrency(inv.total_amount)}</p>
+              </Card>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Recurring bills section for future months */}
       {isFutureMonth && recurringBills.length > 0 && (
@@ -98,7 +187,7 @@ export default function SummaryPage() {
       {/* Categories */}
       {byCategory.length > 0 && (
         <div>
-          {isFutureMonth && <h2 className="text-sm font-semibold text-muted-foreground mb-2">Parcelas ativas</h2>}
+          <h2 className="text-sm font-semibold text-muted-foreground mb-2">Por categoria</h2>
           <div className="space-y-2">
             {byCategory.map(cat => (
               <Card
@@ -125,10 +214,10 @@ export default function SummaryPage() {
         </div>
       )}
 
-      {byCategory.length === 0 && !isFutureMonth && (
+      {byCategory.length === 0 && monthInvoices.length === 0 && !isFutureMonth && (
         <p className="text-center text-muted-foreground text-sm py-8">Nenhum gasto registrado neste mês</p>
       )}
-      {byCategory.length === 0 && isFutureMonth && recurringBills.length === 0 && (
+      {byCategory.length === 0 && monthInvoices.length === 0 && isFutureMonth && recurringBills.length === 0 && (
         <p className="text-center text-muted-foreground text-sm py-8">Nenhum compromisso previsto para este mês</p>
       )}
     </div>
