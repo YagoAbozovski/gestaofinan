@@ -1,11 +1,12 @@
 import { useState, useCallback } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { useFinance } from '@/contexts/FinanceContext';
+import { formatCurrency } from '@/lib/finance-utils';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { ArrowLeft, Check, AlertCircle } from 'lucide-react';
+import { ArrowLeft, Check, AlertCircle, Lock } from 'lucide-react';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { format } from 'date-fns';
 import { cn } from '@/lib/utils';
@@ -18,7 +19,6 @@ const PAYMENT_METHODS = [
   { value: 'credit', label: 'Cartão' },
 ];
 
-// Error boundary to prevent crashes from bubbling up
 class ExpenseFormErrorBoundary extends React.Component<
   { children: React.ReactNode },
   { hasError: boolean }
@@ -50,7 +50,7 @@ class ExpenseFormErrorBoundary extends React.Component<
 }
 
 function AddExpenseForm() {
-  const { cards, categories, addExpense, loading: financeLoading } = useFinance();
+  const { cards, categories, addExpense, getCardAvailableLimit, loading: financeLoading } = useFinance();
   const navigate = useNavigate();
 
   const [date, setDate] = useState(() => format(new Date(), 'yyyy-MM-dd'));
@@ -67,8 +67,9 @@ function AddExpenseForm() {
   const isCredit = paymentMethod === 'credit';
   const numInstallments = parseInt(installments) || 1;
 
-  // Safe card lookup — never crashes on undefined
   const selectedCard = isCredit && cardId ? cards?.find(c => c?.id === cardId) : undefined;
+  const availableLimit = selectedCard ? getCardAvailableLimit(selectedCard.id) : null;
+  const isLimitExceeded = availableLimit !== null && availableLimit <= 0;
 
   const handlePaymentMethodChange = useCallback((value: string) => {
     setPaymentMethod(value);
@@ -79,7 +80,6 @@ function AddExpenseForm() {
     setValidationError('');
   }, []);
 
-  // ONLY sets local state — no navigation, no recalculation, no side effects
   const handleCardChange = useCallback((value: string) => {
     setCardId(value);
     setValidationError('');
@@ -104,6 +104,10 @@ function AddExpenseForm() {
       setValidationError('Selecione um cartão de crédito.');
       return;
     }
+    if (isCredit && isLimitExceeded) {
+      setValidationError('Limite do cartão esgotado. Escolha outro cartão.');
+      return;
+    }
     setValidationError('');
     setLoading(true);
     try {
@@ -114,7 +118,7 @@ function AddExpenseForm() {
         payment_method: paymentMethod,
         card_id: isCredit ? cardId : undefined,
         category_id: categoryId,
-        installments: isCredit && numInstallments > 1 ? numInstallments : undefined,
+        installments: isCredit ? numInstallments : undefined,
       });
       setSaved(true);
       setTimeout(() => navigate('/'), 800);
@@ -124,7 +128,7 @@ function AddExpenseForm() {
     } finally {
       setLoading(false);
     }
-  }, [description, amount, categoryId, isCredit, cards, cardId, date, paymentMethod, numInstallments, addExpense, navigate]);
+  }, [description, amount, categoryId, isCredit, cards, cardId, isLimitExceeded, date, paymentMethod, numInstallments, addExpense, navigate]);
 
   if (saved) {
     return (
@@ -140,7 +144,6 @@ function AddExpenseForm() {
     );
   }
 
-  // Safe arrays — prevent undefined iteration
   const safeCards = cards ?? [];
   const safeCategories = categories ?? [];
 
@@ -203,7 +206,7 @@ function AddExpenseForm() {
           </div>
         </div>
 
-        {/* Card selector — ONLY sets cardId, nothing else */}
+        {/* Card selector */}
         {isCredit && safeCards.length > 0 && (
           <div>
             <Label className="text-xs text-muted-foreground">Cartão</Label>
@@ -217,17 +220,30 @@ function AddExpenseForm() {
                 ) : null)}
               </SelectContent>
             </Select>
-            {/* Show selected card name as confirmation — no calculations */}
-            {selectedCard && (
-              <p className="text-xs text-muted-foreground mt-1">
-                Cartão: {selectedCard.name}
+            {selectedCard && availableLimit !== null && (
+              <p className={`text-xs mt-1 ${isLimitExceeded ? 'text-destructive' : 'text-muted-foreground'}`}>
+                {isLimitExceeded ? (
+                  <span className="flex items-center gap-1"><Lock className="h-3 w-3" /> Limite esgotado</span>
+                ) : (
+                  `Disponível: ${formatCurrency(availableLimit)}`
+                )}
               </p>
             )}
           </div>
         )}
 
+        {isCredit && safeCards.length === 0 && (
+          <Alert>
+            <AlertCircle className="h-4 w-4" />
+            <AlertDescription>
+              Nenhum cartão cadastrado.{' '}
+              <Link to="/settings" className="underline font-medium text-primary">Cadastre um cartão</Link> primeiro.
+            </AlertDescription>
+          </Alert>
+        )}
+
         {/* Parcelas */}
-        {isCredit && (
+        {isCredit && !isLimitExceeded && (
           <div>
             <Label className="text-xs text-muted-foreground">Parcelas</Label>
             <Select value={installments} onValueChange={setInstallments}>
@@ -294,7 +310,7 @@ function AddExpenseForm() {
           type="button"
           onClick={handleSubmit}
           className="w-full h-12 text-base font-semibold"
-          disabled={loading || safeCategories.length === 0}
+          disabled={loading || safeCategories.length === 0 || isLimitExceeded}
         >
           {loading ? 'Salvando...' : 'Registrar gasto'}
         </Button>

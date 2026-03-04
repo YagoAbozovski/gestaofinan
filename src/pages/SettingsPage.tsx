@@ -91,11 +91,19 @@ function CardsTab() {
   const [name, setName] = useState('');
   const [card_limit, setCardLimit] = useState('');
   const [due_day, setDueDay] = useState('');
+  const [closing_day, setClosingDay] = useState('');
 
   const handleAdd = async () => {
     if (!name) return;
-    await addCard({ name, card_limit: parseFloat(card_limit) || 0, due_day: parseInt(due_day) || 1 });
-    setName(''); setCardLimit(''); setDueDay('');
+    const limit = parseFloat(card_limit) || 0;
+    await addCard({
+      name,
+      card_limit: limit,
+      credit_limit: limit,
+      closing_day: parseInt(closing_day) || 25,
+      due_day: parseInt(due_day) || 1,
+    });
+    setName(''); setCardLimit(''); setDueDay(''); setClosingDay('');
     setOpen(false);
   };
 
@@ -107,7 +115,7 @@ function CardsTab() {
             <CreditCard className="h-4 w-4 text-muted-foreground" />
             <div>
               <p className="text-sm font-medium">{card.name}</p>
-              <p className="text-xs text-muted-foreground">Vencimento: dia {card.due_day}</p>
+              <p className="text-xs text-muted-foreground">Fecha dia {card.closing_day ?? '-'} • Vence dia {card.due_day}</p>
             </div>
           </div>
           <button onClick={(e) => { e.stopPropagation(); deleteCard(card.id); }} className="text-muted-foreground hover:text-destructive">
@@ -124,6 +132,7 @@ function CardsTab() {
           <div className="space-y-3">
             <div><Label className="text-xs">Nome</Label><Input value={name} onChange={e => setName(e.target.value)} className="mt-1" /></div>
             <div><Label className="text-xs">Limite (R$)</Label><Input type="number" value={card_limit} onChange={e => setCardLimit(e.target.value)} className="mt-1" /></div>
+            <div><Label className="text-xs">Dia de fechamento</Label><Input type="number" min={1} max={31} value={closing_day} onChange={e => setClosingDay(e.target.value)} placeholder="25" className="mt-1" /></div>
             <div><Label className="text-xs">Dia do vencimento</Label><Input type="number" min={1} max={31} value={due_day} onChange={e => setDueDay(e.target.value)} className="mt-1" /></div>
             <Button onClick={handleAdd} className="w-full">Salvar</Button>
           </div>

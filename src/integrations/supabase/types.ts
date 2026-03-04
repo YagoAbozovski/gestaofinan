@@ -106,7 +106,9 @@ export type Database = {
         Row: {
           account_id: string
           card_limit: number
+          closing_day: number | null
           created_at: string
+          credit_limit: number | null
           due_day: number
           id: string
           name: string
@@ -114,7 +116,9 @@ export type Database = {
         Insert: {
           account_id: string
           card_limit?: number
+          closing_day?: number | null
           created_at?: string
+          credit_limit?: number | null
           due_day?: number
           id?: string
           name: string
@@ -122,7 +126,9 @@ export type Database = {
         Update: {
           account_id?: string
           card_limit?: number
+          closing_day?: number | null
           created_at?: string
+          credit_limit?: number | null
           due_day?: number
           id?: string
           name?: string
@@ -234,6 +240,13 @@ export type Database = {
             referencedColumns: ["id"]
           },
           {
+            foreignKeyName: "expenses_card_id_fkey"
+            columns: ["card_id"]
+            isOneToOne: false
+            referencedRelation: "cards_financial_status"
+            referencedColumns: ["id"]
+          },
+          {
             foreignKeyName: "expenses_category_id_fkey"
             columns: ["category_id"]
             isOneToOne: false
@@ -295,6 +308,13 @@ export type Database = {
             columns: ["card_id"]
             isOneToOne: false
             referencedRelation: "cards"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "installments_card_id_fkey"
+            columns: ["card_id"]
+            isOneToOne: false
+            referencedRelation: "cards_financial_status"
             referencedColumns: ["id"]
           },
           {
@@ -360,6 +380,13 @@ export type Database = {
             columns: ["card_id"]
             isOneToOne: false
             referencedRelation: "cards"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "invoices_card_id_fkey"
+            columns: ["card_id"]
+            isOneToOne: false
+            referencedRelation: "cards_financial_status"
             referencedColumns: ["id"]
           },
         ]
@@ -452,7 +479,18 @@ export type Database = {
       }
     }
     Views: {
-      [_ in never]: never
+      cards_financial_status: {
+        Row: {
+          available_limit: number | null
+          closing_day: number | null
+          credit_limit: number | null
+          due_day: number | null
+          id: string | null
+          name: string | null
+          used_limit: number | null
+        }
+        Relationships: []
+      }
     }
     Functions: {
       create_installments: {
@@ -477,6 +515,8 @@ export type Database = {
         Returns: string
       }
       delete_old_financial_data: { Args: never; Returns: undefined }
+      get_card_available_limit: { Args: { p_card: string }; Returns: number }
+      get_card_used_limit: { Args: { p_card: string }; Returns: number }
       user_belongs_to_account: {
         Args: { _account_id: string; _user_id: string }
         Returns: boolean
