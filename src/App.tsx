@@ -16,6 +16,7 @@ import SavingsPage from "./pages/SavingsPage";
 import CaixinhaPage from "./pages/CaixinhaPage";
 import SettingsPage from "./pages/SettingsPage";
 import CardDetailPage from "./pages/CardDetailPage";
+import AddIncomePage from "./pages/AddIncomePage";
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
@@ -50,6 +51,7 @@ function AppRoutes() {
           <Route path="/caixinha" element={<CaixinhaPage />} />
           <Route path="/settings" element={<SettingsPage />} />
           <Route path="/card/:id" element={<CardDetailPage />} />
+          <Route path="/add-income" element={<AddIncomePage />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </AppLayout>
