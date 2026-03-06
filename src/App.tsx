@@ -43,7 +43,8 @@ function AppRoutes() {
     <FinanceProvider>
       <AppLayout>
         <Routes>
-          <Route path="/" element={<HomePage />} />
+          <Route path="/" element={<Navigate to="/dashboard" replace />} />
+          <Route path="/dashboard" element={<HomePage />} />
           <Route path="/add-expense" element={<AddExpensePage />} />
           <Route path="/summary" element={<SummaryPage />} />
           <Route path="/category/:id" element={<CategoryDetailPage />} />
@@ -52,7 +53,7 @@ function AppRoutes() {
           <Route path="/settings" element={<SettingsPage />} />
           <Route path="/card/:id" element={<CardDetailPage />} />
           <Route path="/add-income" element={<AddIncomePage />} />
-          <Route path="*" element={<Navigate to="/" replace />} />
+          <Route path="*" element={<Navigate to="/dashboard" replace />} />
         </Routes>
       </AppLayout>
     </FinanceProvider>
