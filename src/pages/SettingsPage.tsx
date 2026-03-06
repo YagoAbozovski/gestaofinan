@@ -116,19 +116,44 @@ function CardsTab() {
   const [card_limit, setCardLimit] = useState('');
   const [due_day, setDueDay] = useState('');
   const [closing_day, setClosingDay] = useState('');
+  const [saving, setSaving] = useState(false);
 
   const handleAdd = async () => {
-    if (!name) return;
+    if (!name.trim()) {
+      toast.error('Informe o nome do cartão');
+      return;
+    }
+
     const limit = parseFloat(card_limit) || 0;
-    await addCard({
-      name,
-      card_limit: limit,
-      credit_limit: limit,
-      closing_day: parseInt(closing_day) || 25,
-      due_day: parseInt(due_day) || 1,
-    });
-    setName(''); setCardLimit(''); setDueDay(''); setClosingDay('');
-    setOpen(false);
+    setSaving(true);
+    try {
+      await addCard({
+        name: name.trim(),
+        card_limit: limit,
+        credit_limit: limit,
+        closing_day: parseInt(closing_day) || 25,
+        due_day: parseInt(due_day) || 1,
+      });
+      setName('');
+      setCardLimit('');
+      setDueDay('');
+      setClosingDay('');
+      setOpen(false);
+      toast.success('Cartão cadastrado com sucesso');
+    } catch (error: any) {
+      toast.error(error?.message || 'Não foi possível cadastrar o cartão');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleDelete = async (id: string) => {
+    try {
+      await deleteCard(id);
+      toast.success('Cartão removido');
+    } catch (error: any) {
+      toast.error(error?.message || 'Não foi possível remover o cartão');
+    }
   };
 
   return (
@@ -142,7 +167,7 @@ function CardsTab() {
               <p className="text-xs text-muted-foreground">Fecha dia {card.closing_day ?? '-'} • Vence dia {card.due_day}</p>
             </div>
           </div>
-          <button onClick={(e) => { e.stopPropagation(); deleteCard(card.id); }} className="text-muted-foreground hover:text-destructive">
+          <button onClick={(e) => { e.stopPropagation(); handleDelete(card.id); }} className="text-muted-foreground hover:text-destructive">
             <Trash2 className="h-4 w-4" />
           </button>
         </Card>
@@ -152,13 +177,16 @@ function CardsTab() {
           <Button variant="outline" className="w-full"><Plus className="h-4 w-4 mr-2" />Adicionar cartão</Button>
         </DialogTrigger>
         <DialogContent>
-          <DialogHeader><DialogTitle>Novo Cartão</DialogTitle></DialogHeader>
+          <DialogHeader>
+            <DialogTitle>Novo Cartão</DialogTitle>
+            <DialogDescription>Preencha os dados para cadastrar um cartão.</DialogDescription>
+          </DialogHeader>
           <div className="space-y-3">
             <div><Label className="text-xs">Nome</Label><Input value={name} onChange={e => setName(e.target.value)} className="mt-1" /></div>
             <div><Label className="text-xs">Limite (R$)</Label><Input type="number" value={card_limit} onChange={e => setCardLimit(e.target.value)} className="mt-1" /></div>
             <div><Label className="text-xs">Dia de fechamento</Label><Input type="number" min={1} max={31} value={closing_day} onChange={e => setClosingDay(e.target.value)} placeholder="25" className="mt-1" /></div>
             <div><Label className="text-xs">Dia do vencimento</Label><Input type="number" min={1} max={31} value={due_day} onChange={e => setDueDay(e.target.value)} className="mt-1" /></div>
-            <Button onClick={handleAdd} className="w-full">Salvar</Button>
+            <Button onClick={handleAdd} disabled={saving} className="w-full">{saving ? 'Salvando...' : 'Salvar'}</Button>
           </div>
         </DialogContent>
       </Dialog>
