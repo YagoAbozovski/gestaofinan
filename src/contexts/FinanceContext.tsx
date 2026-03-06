@@ -72,6 +72,7 @@ export interface Income {
   description: string;
   amount: number;
   type: string;
+  date: string | null;
   month: number | null;
   year: number | null;
   day_of_month: number | null;
