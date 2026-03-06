@@ -1,8 +1,7 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useFinance } from '@/contexts/FinanceContext';
-import { formatCurrency } from '@/lib/finance-utils';
-import { ArrowLeft, DollarSign } from 'lucide-react';
+import { ArrowLeft, DollarSign, CalendarIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card } from '@/components/ui/card';
@@ -12,7 +11,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { cn } from '@/lib/utils';
 import { format } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
-import { CalendarIcon } from 'lucide-react';
+
 import { toast } from 'sonner';
 
 const INCOME_TYPES = [
@@ -43,12 +42,10 @@ export default function AddIncomePage() {
         description: description.trim(),
         amount: val,
         type,
-        month: date.getMonth() + 1,
-        year: date.getFullYear(),
-        day_of_month: date.getDate(),
+        date: format(date, 'yyyy-MM-dd'),
       });
       toast.success('Entrada registrada!');
-      navigate('/');
+      navigate('/dashboard');
     } catch {
       toast.error('Erro ao registrar entrada');
     } finally {

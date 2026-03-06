@@ -3,7 +3,7 @@ import { Home, PlusCircle, BarChart3, TrendingUp, PiggyBank, Settings } from 'lu
 import { cn } from '@/lib/utils';
 
 const navItems = [
-  { path: '/', icon: Home, label: 'Home' },
+  { path: '/dashboard', icon: Home, label: 'Home' },
   { path: '/summary', icon: BarChart3, label: 'Resumo' },
   { path: '/savings', icon: TrendingUp, label: 'Economia' },
   { path: '/caixinha', icon: PiggyBank, label: 'Caixinha' },

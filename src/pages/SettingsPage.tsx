@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useFinance } from '@/contexts/FinanceContext';
 import { useAuth } from '@/contexts/AuthContext';
@@ -7,18 +7,17 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { ArrowLeft, CreditCard, Tag, FileText, Plus, Trash2, LogOut } from 'lucide-react';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
-
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
+import { toast } from 'sonner';
 export default function SettingsPage() {
-  const { account, updateMonthlyIncome } = useFinance();
-  const { profile, signOut } = useAuth();
+  const { signOut } = useAuth();
   const navigate = useNavigate();
   const [tab, setTab] = useState<'general' | 'cards' | 'categories' | 'bills'>('general');
 
   return (
     <div className="space-y-5 animate-fade-in">
       <div className="flex items-center gap-3">
-        <button onClick={() => navigate('/')} className="text-muted-foreground">
+        <button onClick={() => navigate('/dashboard')} className="text-muted-foreground">
           <ArrowLeft className="h-5 w-5" />
         </button>
         <h1 className="text-lg font-bold">Configurações</h1>
@@ -59,6 +58,29 @@ function GeneralTab() {
   const { account, updateMonthlyIncome } = useFinance();
   const { profile } = useAuth();
   const [income, setIncome] = useState(String(account?.monthly_income ?? ''));
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    setIncome(String(account?.monthly_income ?? ''));
+  }, [account?.monthly_income]);
+
+  const handleConfirmSalary = async () => {
+    const value = parseFloat(income);
+    if (isNaN(value) || value < 0) {
+      toast.error('Informe um salário válido');
+      return;
+    }
+
+    setSaving(true);
+    try {
+      await updateMonthlyIncome(value);
+      toast.success('Salário atualizado com sucesso');
+    } catch (error: any) {
+      toast.error(error?.message || 'Não foi possível atualizar o salário');
+    } finally {
+      setSaving(false);
+    }
+  };
 
   return (
     <div className="space-y-4">
@@ -76,10 +98,12 @@ function GeneralTab() {
           type="number"
           value={income}
           onChange={e => setIncome(e.target.value)}
-          onBlur={() => updateMonthlyIncome(parseFloat(income) || 0)}
           className="mt-1"
         />
       </div>
+      <Button onClick={handleConfirmSalary} disabled={saving} className="w-full">
+        {saving ? 'Salvando...' : 'Confirmar salário'}
+      </Button>
     </div>
   );
 }
@@ -92,19 +116,44 @@ function CardsTab() {
   const [card_limit, setCardLimit] = useState('');
   const [due_day, setDueDay] = useState('');
   const [closing_day, setClosingDay] = useState('');
+  const [saving, setSaving] = useState(false);
 
   const handleAdd = async () => {
-    if (!name) return;
+    if (!name.trim()) {
+      toast.error('Informe o nome do cartão');
+      return;
+    }
+
     const limit = parseFloat(card_limit) || 0;
-    await addCard({
-      name,
-      card_limit: limit,
-      credit_limit: limit,
-      closing_day: parseInt(closing_day) || 25,
-      due_day: parseInt(due_day) || 1,
-    });
-    setName(''); setCardLimit(''); setDueDay(''); setClosingDay('');
-    setOpen(false);
+    setSaving(true);
+    try {
+      await addCard({
+        name: name.trim(),
+        card_limit: limit,
+        credit_limit: limit,
+        closing_day: parseInt(closing_day) || 25,
+        due_day: parseInt(due_day) || 1,
+      });
+      setName('');
+      setCardLimit('');
+      setDueDay('');
+      setClosingDay('');
+      setOpen(false);
+      toast.success('Cartão cadastrado com sucesso');
+    } catch (error: any) {
+      toast.error(error?.message || 'Não foi possível cadastrar o cartão');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleDelete = async (id: string) => {
+    try {
+      await deleteCard(id);
+      toast.success('Cartão removido');
+    } catch (error: any) {
+      toast.error(error?.message || 'Não foi possível remover o cartão');
+    }
   };
 
   return (
@@ -118,7 +167,7 @@ function CardsTab() {
               <p className="text-xs text-muted-foreground">Fecha dia {card.closing_day ?? '-'} • Vence dia {card.due_day}</p>
             </div>
           </div>
-          <button onClick={(e) => { e.stopPropagation(); deleteCard(card.id); }} className="text-muted-foreground hover:text-destructive">
+          <button onClick={(e) => { e.stopPropagation(); handleDelete(card.id); }} className="text-muted-foreground hover:text-destructive">
             <Trash2 className="h-4 w-4" />
           </button>
         </Card>
@@ -128,13 +177,16 @@ function CardsTab() {
           <Button variant="outline" className="w-full"><Plus className="h-4 w-4 mr-2" />Adicionar cartão</Button>
         </DialogTrigger>
         <DialogContent>
-          <DialogHeader><DialogTitle>Novo Cartão</DialogTitle></DialogHeader>
+          <DialogHeader>
+            <DialogTitle>Novo Cartão</DialogTitle>
+            <DialogDescription>Preencha os dados para cadastrar um cartão.</DialogDescription>
+          </DialogHeader>
           <div className="space-y-3">
             <div><Label className="text-xs">Nome</Label><Input value={name} onChange={e => setName(e.target.value)} className="mt-1" /></div>
             <div><Label className="text-xs">Limite (R$)</Label><Input type="number" value={card_limit} onChange={e => setCardLimit(e.target.value)} className="mt-1" /></div>
             <div><Label className="text-xs">Dia de fechamento</Label><Input type="number" min={1} max={31} value={closing_day} onChange={e => setClosingDay(e.target.value)} placeholder="25" className="mt-1" /></div>
             <div><Label className="text-xs">Dia do vencimento</Label><Input type="number" min={1} max={31} value={due_day} onChange={e => setDueDay(e.target.value)} className="mt-1" /></div>
-            <Button onClick={handleAdd} className="w-full">Salvar</Button>
+            <Button onClick={handleAdd} disabled={saving} className="w-full">{saving ? 'Salvando...' : 'Salvar'}</Button>
           </div>
         </DialogContent>
       </Dialog>
@@ -146,12 +198,34 @@ function CategoriesTab() {
   const { categories, addCategory, deleteCategory } = useFinance();
   const [open, setOpen] = useState(false);
   const [name, setName] = useState('');
+  const [saving, setSaving] = useState(false);
 
   const handleAdd = async () => {
-    if (!name) return;
-    await addCategory({ name, icon: 'Tag', color: 'primary' });
-    setName('');
-    setOpen(false);
+    if (!name.trim()) {
+      toast.error('Informe o nome da categoria');
+      return;
+    }
+
+    setSaving(true);
+    try {
+      await addCategory({ name: name.trim(), icon: 'Tag', color: 'primary' });
+      setName('');
+      setOpen(false);
+      toast.success('Categoria criada com sucesso');
+    } catch (error: any) {
+      toast.error(error?.message || 'Não foi possível criar a categoria');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleDelete = async (id: string) => {
+    try {
+      await deleteCategory(id);
+      toast.success('Categoria removida');
+    } catch (error: any) {
+      toast.error(error?.message || 'Não foi possível remover a categoria');
+    }
   };
 
   return (
@@ -162,7 +236,7 @@ function CategoriesTab() {
             <Tag className="h-4 w-4 text-muted-foreground" />
             <p className="text-sm font-medium">{cat.name}</p>
           </div>
-          <button onClick={() => deleteCategory(cat.id)} className="text-muted-foreground hover:text-destructive">
+          <button onClick={() => handleDelete(cat.id)} className="text-muted-foreground hover:text-destructive">
             <Trash2 className="h-4 w-4" />
           </button>
         </Card>
@@ -172,10 +246,13 @@ function CategoriesTab() {
           <Button variant="outline" className="w-full"><Plus className="h-4 w-4 mr-2" />Adicionar categoria</Button>
         </DialogTrigger>
         <DialogContent>
-          <DialogHeader><DialogTitle>Nova Categoria</DialogTitle></DialogHeader>
+          <DialogHeader>
+            <DialogTitle>Nova Categoria</DialogTitle>
+            <DialogDescription>Crie uma nova categoria para organizar seus gastos.</DialogDescription>
+          </DialogHeader>
           <div className="space-y-3">
             <div><Label className="text-xs">Nome</Label><Input value={name} onChange={e => setName(e.target.value)} className="mt-1" /></div>
-            <Button onClick={handleAdd} className="w-full">Salvar</Button>
+            <Button onClick={handleAdd} disabled={saving} className="w-full">{saving ? 'Salvando...' : 'Salvar'}</Button>
           </div>
         </DialogContent>
       </Dialog>
@@ -189,12 +266,41 @@ function BillsTab() {
   const [name, setName] = useState('');
   const [amount, setAmount] = useState('');
   const [due_day, setDueDay] = useState('');
+  const [saving, setSaving] = useState(false);
 
   const handleAdd = async () => {
-    if (!name || !amount) return;
-    await addRecurringBill({ name, amount: parseFloat(amount), due_day: parseInt(due_day) || 1 });
-    setName(''); setAmount(''); setDueDay('');
-    setOpen(false);
+    const parsedAmount = parseFloat(amount);
+    if (!name.trim() || isNaN(parsedAmount) || parsedAmount <= 0) {
+      toast.error('Preencha nome e valor corretamente');
+      return;
+    }
+
+    setSaving(true);
+    try {
+      await addRecurringBill({
+        name: name.trim(),
+        amount: parsedAmount,
+        due_day: parseInt(due_day) || 1,
+      });
+      setName('');
+      setAmount('');
+      setDueDay('');
+      setOpen(false);
+      toast.success('Conta fixa cadastrada com sucesso');
+    } catch (error: any) {
+      toast.error(error?.message || 'Não foi possível cadastrar a conta fixa');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleDelete = async (id: string) => {
+    try {
+      await deleteRecurringBill(id);
+      toast.success('Conta fixa removida');
+    } catch (error: any) {
+      toast.error(error?.message || 'Não foi possível remover a conta fixa');
+    }
   };
 
   return (
@@ -208,7 +314,7 @@ function BillsTab() {
               <p className="text-xs text-muted-foreground">R$ {bill.amount.toFixed(2)} • Dia {bill.due_day}</p>
             </div>
           </div>
-          <button onClick={() => deleteRecurringBill(bill.id)} className="text-muted-foreground hover:text-destructive">
+          <button onClick={() => handleDelete(bill.id)} className="text-muted-foreground hover:text-destructive">
             <Trash2 className="h-4 w-4" />
           </button>
         </Card>
@@ -218,12 +324,15 @@ function BillsTab() {
           <Button variant="outline" className="w-full"><Plus className="h-4 w-4 mr-2" />Adicionar conta</Button>
         </DialogTrigger>
         <DialogContent>
-          <DialogHeader><DialogTitle>Nova Conta Recorrente</DialogTitle></DialogHeader>
+          <DialogHeader>
+            <DialogTitle>Nova Conta Recorrente</DialogTitle>
+            <DialogDescription>Cadastre uma despesa fixa mensal.</DialogDescription>
+          </DialogHeader>
           <div className="space-y-3">
             <div><Label className="text-xs">Nome</Label><Input value={name} onChange={e => setName(e.target.value)} className="mt-1" /></div>
             <div><Label className="text-xs">Valor (R$)</Label><Input type="number" value={amount} onChange={e => setAmount(e.target.value)} className="mt-1" /></div>
             <div><Label className="text-xs">Dia do vencimento</Label><Input type="number" min={1} max={31} value={due_day} onChange={e => setDueDay(e.target.value)} className="mt-1" /></div>
-            <Button onClick={handleAdd} className="w-full">Salvar</Button>
+            <Button onClick={handleAdd} disabled={saving} className="w-full">{saving ? 'Salvando...' : 'Salvar'}</Button>
           </div>
         </DialogContent>
       </Dialog>
