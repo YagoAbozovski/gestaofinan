@@ -58,6 +58,29 @@ function GeneralTab() {
   const { account, updateMonthlyIncome } = useFinance();
   const { profile } = useAuth();
   const [income, setIncome] = useState(String(account?.monthly_income ?? ''));
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    setIncome(String(account?.monthly_income ?? ''));
+  }, [account?.monthly_income]);
+
+  const handleConfirmSalary = async () => {
+    const value = parseFloat(income);
+    if (isNaN(value) || value < 0) {
+      toast.error('Informe um salário válido');
+      return;
+    }
+
+    setSaving(true);
+    try {
+      await updateMonthlyIncome(value);
+      toast.success('Salário atualizado com sucesso');
+    } catch (error: any) {
+      toast.error(error?.message || 'Não foi possível atualizar o salário');
+    } finally {
+      setSaving(false);
+    }
+  };
 
   return (
     <div className="space-y-4">
@@ -75,10 +98,12 @@ function GeneralTab() {
           type="number"
           value={income}
           onChange={e => setIncome(e.target.value)}
-          onBlur={() => updateMonthlyIncome(parseFloat(income) || 0)}
           className="mt-1"
         />
       </div>
+      <Button onClick={handleConfirmSalary} disabled={saving} className="w-full">
+        {saving ? 'Salvando...' : 'Confirmar salário'}
+      </Button>
     </div>
   );
 }
