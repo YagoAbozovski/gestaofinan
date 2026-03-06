@@ -11,7 +11,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { cn } from '@/lib/utils';
 import { format } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
-import { CalendarIcon } from 'lucide-react';
+
 import { toast } from 'sonner';
 
 const INCOME_TYPES = [
@@ -42,9 +42,7 @@ export default function AddIncomePage() {
         description: description.trim(),
         amount: val,
         type,
-        month: date.getMonth() + 1,
-        year: date.getFullYear(),
-        day_of_month: date.getDate(),
+        date: format(date, 'yyyy-MM-dd'),
       });
       toast.success('Entrada registrada!');
       navigate('/');
