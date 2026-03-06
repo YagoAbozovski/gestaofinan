@@ -251,42 +251,55 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
 
   // Cards
   const addCard = async (c: Omit<Card, 'id'>) => {
-    if (!accountId) return;
-    await supabase.from('cards').insert({ ...c, account_id: accountId });
+    if (!accountId) throw new Error('Conta não encontrada.');
+    const { error } = await supabase.from('cards').insert({ ...c, account_id: accountId });
+    if (error) throw new Error('Não foi possível cadastrar o cartão.');
     await loadAll();
   };
+
   const deleteCard = async (id: string) => {
-    await supabase.from('cards').delete().eq('id', id);
+    const { error } = await supabase.from('cards').delete().eq('id', id);
+    if (error) throw new Error('Não foi possível excluir o cartão.');
     await loadAll();
   };
 
   // Categories
   const addCategory = async (c: Omit<Category, 'id'>) => {
-    if (!accountId) return;
-    await supabase.from('categories').insert({ ...c, account_id: accountId });
+    if (!accountId) throw new Error('Conta não encontrada.');
+    const { error } = await supabase.from('categories').insert({ ...c, account_id: accountId });
+    if (error) throw new Error('Não foi possível cadastrar a categoria.');
     await loadAll();
   };
+
   const deleteCategory = async (id: string) => {
-    await supabase.from('categories').delete().eq('id', id);
+    const { error } = await supabase.from('categories').delete().eq('id', id);
+    if (error) throw new Error('Não foi possível excluir a categoria.');
     await loadAll();
   };
 
   // Recurring bills
   const addRecurringBill = async (b: { name: string; amount: number; due_day: number }) => {
-    if (!accountId) return;
-    await supabase.from('recurring_bills').insert({ ...b, account_id: accountId });
+    if (!accountId) throw new Error('Conta não encontrada.');
+    const { error } = await supabase.from('recurring_bills').insert({ ...b, account_id: accountId });
+    if (error) throw new Error('Não foi possível cadastrar a conta fixa.');
     await loadAll();
   };
+
   const deleteRecurringBill = async (id: string) => {
-    await supabase.from('recurring_bills').delete().eq('id', id);
+    const { error } = await supabase.from('recurring_bills').delete().eq('id', id);
+    if (error) throw new Error('Não foi possível excluir a conta fixa.');
     await loadAll();
   };
+
   const markBillPaid = async (id: string, month: string) => {
-    await supabase.from('bill_payments').upsert({ bill_id: id, paid_month: month });
+    const { error } = await supabase.from('bill_payments').upsert({ bill_id: id, paid_month: month });
+    if (error) throw new Error('Não foi possível marcar a conta como paga.');
     await loadAll();
   };
+
   const unmarkBillPaid = async (id: string, month: string) => {
-    await supabase.from('bill_payments').delete().eq('bill_id', id).eq('paid_month', month);
+    const { error } = await supabase.from('bill_payments').delete().eq('bill_id', id).eq('paid_month', month);
+    if (error) throw new Error('Não foi possível reverter o pagamento.');
     await loadAll();
   };
 
@@ -300,62 +313,52 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
     category_id: string;
     installments?: number;
   }) => {
-    if (!accountId || !user) return;
+    if (!accountId || !user) throw new Error('Usuário não autenticado.');
+
     const isCredit = exp.payment_method === 'credit' && exp.card_id;
     const n = exp.installments && exp.installments >= 1 ? exp.installments : 1;
 
     if (isCredit) {
-      // For credit card: create single expense record, then call create_installments
-      const { data: expenseData, error: expError } = await supabase.from('expenses').insert({
-        account_id: accountId,
-        created_by: user.id,
-        date: exp.date,
-        description: exp.description,
-        amount: exp.amount,
-        payment_method: exp.payment_method,
-        card_id: exp.card_id || null,
-        category_id: exp.category_id,
-        installment_number: null,
-        installment_total: n > 1 ? n : null,
-      }).select('id').single();
+      const { data: expenseData, error: expError } = await supabase
+        .from('expenses')
+        .insert({
+          account_id: accountId,
+          created_by: user.id,
+          date: exp.date,
+          description: exp.description,
+          amount: exp.amount,
+          payment_method: exp.payment_method,
+          card_id: exp.card_id || null,
+          category_id: exp.category_id,
+          installment_number: null,
+          installment_total: n > 1 ? n : null,
+        })
+        .select('id')
+        .single();
 
-      if (expError) throw expError;
-      if (!expenseData) throw new Error('Failed to create expense');
+      if (expError) throw new Error('Não foi possível registrar o gasto no cartão.');
+      if (!expenseData) throw new Error('Não foi possível registrar o gasto.');
 
-      // Determine which month the first installment goes to
-      const purchaseDate = new Date(exp.date + 'T00:00:00');
+      const purchaseDate = new Date(`${exp.date}T00:00:00`);
       const card = cards.find(c => c.id === exp.card_id);
       const closingDay = card?.closing_day ?? 25;
 
-      let firstMonth: number;
-      let firstYear: number;
+      const firstInvoiceDate = purchaseDate.getDate() > closingDay
+        ? new Date(purchaseDate.getFullYear(), purchaseDate.getMonth() + 2, 1)
+        : new Date(purchaseDate.getFullYear(), purchaseDate.getMonth() + 1, 1);
 
-      if (purchaseDate.getDate() > closingDay) {
-        // After closing day: first installment goes to month+2
-        const d = new Date(purchaseDate.getFullYear(), purchaseDate.getMonth() + 2, 1);
-        firstMonth = d.getMonth() + 1;
-        firstYear = d.getFullYear();
-      } else {
-        // Before/on closing day: first installment goes to month+1
-        const d = new Date(purchaseDate.getFullYear(), purchaseDate.getMonth() + 1, 1);
-        firstMonth = d.getMonth() + 1;
-        firstYear = d.getFullYear();
-      }
-
-      // Call the SQL function to distribute installments
       const { error: installError } = await supabase.rpc('create_installments', {
         p_account: accountId,
         p_card: exp.card_id!,
         p_expense: expenseData.id,
         p_total: exp.amount,
         p_installments: n,
-        p_month: firstMonth,
-        p_year: firstYear,
+        p_month: firstInvoiceDate.getMonth() + 1,
+        p_year: firstInvoiceDate.getFullYear(),
       });
 
-      if (installError) throw installError;
+      if (installError) throw new Error('Gasto salvo, mas houve erro ao gerar parcelas.');
     } else {
-      // Non-credit: single expense, no installments
       const { error } = await supabase.from('expenses').insert({
         account_id: accountId,
         created_by: user.id,
@@ -368,44 +371,71 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
         installment_number: null,
         installment_total: null,
       });
-      if (error) throw error;
+
+      if (error) throw new Error('Não foi possível registrar o gasto.');
     }
 
     await loadAll();
   };
 
   const deleteExpense = async (id: string) => {
-    // Delete related installments first (cascade should handle but be explicit)
-    await supabase.from('installments').delete().eq('expense_id', id);
-    await supabase.from('expenses').delete().eq('id', id);
+    const { error: installmentsError } = await supabase.from('installments').delete().eq('expense_id', id);
+    if (installmentsError) throw new Error('Não foi possível excluir parcelas do gasto.');
+
+    const { error: expenseError } = await supabase.from('expenses').delete().eq('id', id);
+    if (expenseError) throw new Error('Não foi possível excluir o gasto.');
+
     await loadAll();
   };
 
   // Incomes
-  const addIncome = async (inc: { description: string; amount: number; type: string; month: number; year: number; day_of_month: number }) => {
-    if (!accountId) return;
-    await supabase.from('incomes').insert({
+  const addIncome = async (inc: { description: string; amount: number; type: string; date: string }) => {
+    if (!accountId) throw new Error('Conta não encontrada.');
+
+    const date = new Date(`${inc.date}T00:00:00`);
+    const { error } = await supabase.from('incomes').insert({
       account_id: accountId,
       description: inc.description,
       amount: inc.amount,
       type: inc.type,
-      month: inc.month,
-      year: inc.year,
-      day_of_month: inc.day_of_month,
+      month: date.getMonth() + 1,
+      year: date.getFullYear(),
+      day_of_month: date.getDate(),
+      created_at: new Date().toISOString(),
     });
+
+    if (error) throw new Error('Não foi possível registrar a entrada.');
     await loadAll();
   };
-  const updateIncome = async (id: string, inc: { description?: string; amount?: number; type?: string }) => {
-    await supabase.from('incomes').update(inc).eq('id', id);
+
+  const updateIncome = async (id: string, inc: { description?: string; amount?: number; type?: string; date?: string }) => {
+    const payload: Record<string, string | number> = {};
+
+    if (inc.description !== undefined) payload.description = inc.description;
+    if (inc.amount !== undefined) payload.amount = inc.amount;
+    if (inc.type !== undefined) payload.type = inc.type;
+    if (inc.date) {
+      const date = new Date(`${inc.date}T00:00:00`);
+      payload.month = date.getMonth() + 1;
+      payload.year = date.getFullYear();
+      payload.day_of_month = date.getDate();
+    }
+
+    const { error } = await supabase.from('incomes').update(payload).eq('id', id);
+    if (error) throw new Error('Não foi possível atualizar a entrada.');
     await loadAll();
   };
+
   const deleteIncome = async (id: string) => {
-    await supabase.from('incomes').delete().eq('id', id);
+    const { error } = await supabase.from('incomes').delete().eq('id', id);
+    if (error) throw new Error('Não foi possível excluir a entrada.');
     await loadAll();
   };
+
   const getIncomesForMonth = useCallback((month: number, year: number) => {
     return incomes.filter(i => i.month === month && i.year === year);
   }, [incomes]);
+
   const getMonthlyIncomeTotal = useCallback((month: number, year: number) => {
     return incomes
       .filter(i => i.month === month && i.year === year)
@@ -414,15 +444,26 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
 
   // Caixinha
   const addCaixinhaDeposit = async (amount: number) => {
-    if (!accountId) return;
-    await supabase.from('caixinha_deposits').insert({ account_id: accountId, amount, type: 'deposit' });
+    if (!accountId) throw new Error('Conta não encontrada.');
+
+    const { error } = await supabase.from('caixinha_deposits').insert({ account_id: accountId, amount, type: 'deposit' });
+    if (error) throw new Error('Não foi possível registrar o depósito.');
+
     await loadAll();
   };
 
   // Account
   const updateMonthlyIncome = async (val: number) => {
-    if (!accountId) return;
-    await supabase.from('accounts').update({ monthly_income: val }).eq('id', accountId);
+    if (!accountId || !user) throw new Error('Conta não encontrada.');
+
+    const { error } = await supabase.from('accounts').upsert({
+      id: accountId,
+      user_id: user.id,
+      name: account?.name ?? profile?.name?.trim() ?? 'Minha Conta',
+      monthly_income: val,
+    }, { onConflict: 'id' });
+
+    if (error) throw new Error('Não foi possível atualizar o salário.');
     await loadAll();
   };
 
