@@ -164,12 +164,47 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
   const [caixinhaDeposits, setCaixinhaDeposits] = useState<CaixinhaDeposit[]>([]);
   const [loading, setLoading] = useState(true);
 
+  const ensureAccountExists = useCallback(async () => {
+    if (!accountId || !user) return null;
+
+    const { data: existingAccount, error: existingError } = await supabase
+      .from('accounts')
+      .select('*')
+      .eq('id', accountId)
+      .maybeSingle();
+
+    if (existingError) throw existingError;
+    if (existingAccount) return existingAccount as Account;
+
+    const { error: createError } = await supabase
+      .from('accounts')
+      .upsert({
+        id: accountId,
+        user_id: user.id,
+        name: profile?.name?.trim() || 'Minha Conta',
+        monthly_income: 0,
+      }, { onConflict: 'id', ignoreDuplicates: true });
+
+    if (createError) throw createError;
+
+    const { data: createdAccount, error: createdError } = await supabase
+      .from('accounts')
+      .select('*')
+      .eq('id', accountId)
+      .maybeSingle();
+
+    if (createdError) throw createdError;
+    return (createdAccount as Account | null) ?? null;
+  }, [accountId, user, profile?.name]);
+
   const loadAll = useCallback(async () => {
     if (!accountId) { setLoading(false); return; }
     setLoading(true);
     try {
+      const ensuredAccount = await ensureAccountExists();
+      if (ensuredAccount) setAccount(ensuredAccount);
+
       const [
-        { data: accData },
         { data: cardsData },
         { data: catsData },
         { data: billsData },
@@ -180,7 +215,6 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
         { data: caixData },
         { data: incomesData },
       ] = await Promise.all([
-        supabase.from('accounts').select('*').eq('id', accountId).single(),
         supabase.from('cards').select('*').eq('account_id', accountId).order('created_at'),
         supabase.from('categories').select('*').eq('account_id', accountId).order('name'),
         supabase.from('recurring_bills').select('*').eq('account_id', accountId).order('due_day'),
@@ -192,7 +226,6 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
         supabase.from('incomes').select('*').eq('account_id', accountId).order('created_at', { ascending: false }),
       ]);
 
-      if (accData) setAccount(accData as Account);
       if (cardsData) setCards(cardsData as Card[]);
       if (catsData) setCategories(catsData as Category[]);
       if (billsData && paymentsData) {
@@ -212,7 +245,7 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
     } finally {
       setLoading(false);
     }
-  }, [accountId]);
+  }, [accountId, ensureAccountExists]);
 
   useEffect(() => { loadAll(); }, [loadAll]);
 
