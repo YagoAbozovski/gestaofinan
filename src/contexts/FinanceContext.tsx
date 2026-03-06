@@ -66,6 +66,19 @@ export interface Invoice {
   status: string;
 }
 
+export interface Income {
+  id: string;
+  account_id: string;
+  description: string;
+  amount: number;
+  type: string;
+  month: number | null;
+  year: number | null;
+  day_of_month: number | null;
+  is_recurring: boolean | null;
+  created_at: string;
+}
+
 export interface CaixinhaDeposit {
   id: string;
   date: string;
@@ -88,6 +101,7 @@ interface FinanceContextType {
   expenses: Expense[];
   installments: Installment[];
   invoices: Invoice[];
+  incomes: Income[];
   caixinhaDeposits: CaixinhaDeposit[];
   loading: boolean;
   // Cards
@@ -112,6 +126,12 @@ interface FinanceContextType {
     installments?: number;
   }) => Promise<void>;
   deleteExpense: (id: string) => Promise<void>;
+  // Incomes
+  addIncome: (inc: { description: string; amount: number; type: string; month: number; year: number; day_of_month: number }) => Promise<void>;
+  updateIncome: (id: string, inc: { description?: string; amount?: number; type?: string }) => Promise<void>;
+  deleteIncome: (id: string) => Promise<void>;
+  getIncomesForMonth: (month: number, year: number) => Income[];
+  getMonthlyIncomeTotal: (month: number, year: number) => number;
   // Caixinha
   addCaixinhaDeposit: (amount: number) => Promise<void>;
   // Account
@@ -139,6 +159,7 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
   const [expenses, setExpenses] = useState<Expense[]>([]);
   const [installments, setInstallments] = useState<Installment[]>([]);
   const [invoices, setInvoices] = useState<Invoice[]>([]);
+  const [incomes, setIncomes] = useState<Income[]>([]);
   const [caixinhaDeposits, setCaixinhaDeposits] = useState<CaixinhaDeposit[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -156,6 +177,7 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
         { data: installmentsData },
         { data: invoicesData },
         { data: caixData },
+        { data: incomesData },
       ] = await Promise.all([
         supabase.from('accounts').select('*').eq('id', accountId).single(),
         supabase.from('cards').select('*').eq('account_id', accountId).order('created_at'),
@@ -166,6 +188,7 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
         supabase.from('installments').select('*').eq('account_id', accountId),
         supabase.from('invoices').select('*').eq('account_id', accountId),
         supabase.from('caixinha_deposits').select('*').eq('account_id', accountId).order('date', { ascending: false }),
+        supabase.from('incomes').select('*').eq('account_id', accountId).order('created_at', { ascending: false }),
       ]);
 
       if (accData) setAccount(accData as Account);
@@ -182,6 +205,7 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
       if (installmentsData) setInstallments(installmentsData as Installment[]);
       if (invoicesData) setInvoices(invoicesData as Invoice[]);
       if (caixData) setCaixinhaDeposits(caixData as CaixinhaDeposit[]);
+      if (incomesData) setIncomes(incomesData as Income[]);
     } catch (e) {
       console.error('Finance data load error:', e);
     } finally {
@@ -323,6 +347,37 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
     await loadAll();
   };
 
+  // Incomes
+  const addIncome = async (inc: { description: string; amount: number; type: string; month: number; year: number; day_of_month: number }) => {
+    if (!accountId) return;
+    await supabase.from('incomes').insert({
+      account_id: accountId,
+      description: inc.description,
+      amount: inc.amount,
+      type: inc.type,
+      month: inc.month,
+      year: inc.year,
+      day_of_month: inc.day_of_month,
+    });
+    await loadAll();
+  };
+  const updateIncome = async (id: string, inc: { description?: string; amount?: number; type?: string }) => {
+    await supabase.from('incomes').update(inc).eq('id', id);
+    await loadAll();
+  };
+  const deleteIncome = async (id: string) => {
+    await supabase.from('incomes').delete().eq('id', id);
+    await loadAll();
+  };
+  const getIncomesForMonth = useCallback((month: number, year: number) => {
+    return incomes.filter(i => i.month === month && i.year === year);
+  }, [incomes]);
+  const getMonthlyIncomeTotal = useCallback((month: number, year: number) => {
+    return incomes
+      .filter(i => i.month === month && i.year === year)
+      .reduce((s, i) => s + i.amount, 0);
+  }, [incomes]);
+
   // Caixinha
   const addCaixinhaDeposit = async (amount: number) => {
     if (!accountId) return;
@@ -383,10 +438,12 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
 
   return (
     <FinanceContext.Provider value={{
-      account, cards, categories, recurringBills, expenses, installments, invoices, caixinhaDeposits, loading,
+      account, cards, categories, recurringBills, expenses, installments, invoices, incomes, caixinhaDeposits, loading,
       addCard, deleteCard, addCategory, deleteCategory,
       addRecurringBill, deleteRecurringBill, markBillPaid, unmarkBillPaid,
-      addExpense, deleteExpense, addCaixinhaDeposit, updateMonthlyIncome,
+      addExpense, deleteExpense,
+      addIncome, updateIncome, deleteIncome, getIncomesForMonth, getMonthlyIncomeTotal,
+      addCaixinhaDeposit, updateMonthlyIncome,
       getExpensesForMonth, getInstallmentsForMonth, getCardUsedLimit, getCardAvailableLimit,
       getCardInvoiceForMonth, getCaixinhaSaldo, refresh: loadAll,
     }}>
