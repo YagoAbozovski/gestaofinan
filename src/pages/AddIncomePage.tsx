@@ -45,7 +45,7 @@ export default function AddIncomePage() {
         date: format(date, 'yyyy-MM-dd'),
       });
       toast.success('Entrada registrada!');
-      navigate('/');
+      navigate('/dashboard');
     } catch {
       toast.error('Erro ao registrar entrada');
     } finally {

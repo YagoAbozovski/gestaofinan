@@ -121,7 +121,7 @@ function AddExpenseForm() {
         installments: isCredit ? numInstallments : undefined,
       });
       setSaved(true);
-      setTimeout(() => navigate('/'), 800);
+      setTimeout(() => navigate('/dashboard'), 800);
     } catch (err: any) {
       console.error('Expense save error:', err);
       setValidationError(err?.message || 'Erro ao salvar gasto. Tente novamente.');

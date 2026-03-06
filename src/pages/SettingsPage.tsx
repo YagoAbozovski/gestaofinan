@@ -18,7 +18,7 @@ export default function SettingsPage() {
   return (
     <div className="space-y-5 animate-fade-in">
       <div className="flex items-center gap-3">
-        <button onClick={() => navigate('/')} className="text-muted-foreground">
+        <button onClick={() => navigate('/dashboard')} className="text-muted-foreground">
           <ArrowLeft className="h-5 w-5" />
         </button>
         <h1 className="text-lg font-bold">Configurações</h1>
