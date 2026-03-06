@@ -1,7 +1,7 @@
 import React, { createContext, useContext, useEffect, useState, useCallback } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/contexts/AuthContext';
-import { DEFAULT_CATEGORIES } from '@/types/finance';
+
 
 // ---- Types ----
 export interface Card {
