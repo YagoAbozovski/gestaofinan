@@ -63,9 +63,9 @@ export default function HomePage() {
     .sort((a, b) => a.due_day - b.due_day);
 
   const totalUpcoming = futureRecurringTotal;
-  // Use incomes if available, otherwise fall back to monthly_income
-  const totalRevenue = monthlyIncomeTotal > 0 ? monthlyIncomeTotal : (account?.monthly_income ?? 0);
-  const remaining = totalRevenue - totalSpent - totalUpcoming;
+  // Receitas = salário fixo + entradas registradas no mês
+  const totalRevenue = (account?.monthly_income ?? 0) + monthlyIncomeTotal;
+  const remaining = totalRevenue - totalSpent;
 
   const hasData = expenses.length > 0 || recurringBills.length > 0 || cards.length > 0 || incomes.length > 0;
 
@@ -78,7 +78,7 @@ export default function HomePage() {
           <h1 className="text-xl font-bold capitalize">{formatMonth(currentMonth)}</h1>
         </div>
         <Button variant="outline" size="sm" onClick={() => navigate('/add-income')}>
-          <DollarSign className="h-4 w-4 mr-1" /> Entrada
+          <DollarSign className="h-4 w-4 mr-1" /> Registrar entrada
         </Button>
       </div>
 
@@ -135,9 +135,23 @@ export default function HomePage() {
           <Card className="p-4 cursor-pointer hover:shadow-md transition-shadow" onClick={() => navigate('/summary')}>
             <div className="flex items-center gap-2 text-increase mb-1">
               <ArrowUpCircle className="h-4 w-4" />
-              <span className="text-xs font-medium">Despesas</span>
+              <span className="text-xs font-medium">Gastos</span>
             </div>
             <p className="text-lg font-bold text-increase">{formatCurrency(totalSpent)}</p>
+          </Card>
+          <Card className="p-4 cursor-pointer hover:shadow-md transition-shadow" onClick={() => navigate('/summary')}>
+            <div className="flex items-center gap-2 text-warning mb-1">
+              <CalendarClock className="h-4 w-4" />
+              <span className="text-xs font-medium">A pagar</span>
+            </div>
+            <p className="text-lg font-bold text-warning">{formatCurrency(totalUpcoming)}</p>
+          </Card>
+          <Card className="p-4 cursor-pointer hover:shadow-md transition-shadow" onClick={() => navigate('/summary')}>
+            <div className="flex items-center gap-2 text-primary mb-1">
+              <Wallet className="h-4 w-4" />
+              <span className="text-xs font-medium">Saldo disponível</span>
+            </div>
+            <p className="text-lg font-bold text-primary">{formatCurrency(remaining)}</p>
           </Card>
         </div>
       )}
