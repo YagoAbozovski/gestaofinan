@@ -2,25 +2,37 @@ import { useNavigate } from 'react-router-dom';
 import { useFinance } from '@/contexts/FinanceContext';
 import { useAuth } from '@/contexts/AuthContext';
 import { formatCurrency, getCurrentMonth, formatMonth } from '@/lib/finance-utils';
-import { getMonthlyTotal, getActiveExpensesForMonth } from '@/lib/installment-utils';
-import { Plus, CreditCard, CalendarClock, Wallet, Sparkles } from 'lucide-react';
+import { getActiveExpensesForMonth } from '@/lib/installment-utils';
+import { Plus, CreditCard, CalendarClock, Wallet, Sparkles, DollarSign, TrendingUp, ArrowDownCircle, ArrowUpCircle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 
+const INCOME_TYPE_LABELS: Record<string, string> = {
+  salary: 'Salário',
+  commission: 'Comissão',
+  service: 'Serviço',
+  extra: 'Extra',
+};
+
 export default function HomePage() {
-  const { account, recurringBills, cards, expenses, categories, invoices, getExpensesForMonth, getInstallmentsForMonth } = useFinance();
+  const { account, recurringBills, cards, expenses, categories, invoices, incomes, getMonthlyIncomeTotal, getIncomesForMonth } = useFinance();
   const { profile } = useAuth();
   const navigate = useNavigate();
   const currentMonth = getCurrentMonth();
   
+  const now = new Date();
+  const currentMonthNum = now.getMonth() + 1;
+  const currentYear = now.getFullYear();
+
+  // Monthly income total
+  const monthlyIncomeTotal = getMonthlyIncomeTotal(currentMonthNum, currentYear);
+  const monthIncomes = getIncomesForMonth(currentMonthNum, currentYear);
+
   // Non-credit expenses for this month
   const nonCreditExpenses = getActiveExpensesForMonth(expenses.filter(e => e.payment_method !== 'credit'), currentMonth);
   const nonCreditTotal = nonCreditExpenses.reduce((s, e) => s + e.monthlyValue, 0);
 
   // Current month card invoices total
-  const now = new Date();
-  const currentMonthNum = now.getMonth() + 1;
-  const currentYear = now.getFullYear();
   const currentInvoicesTotal = invoices
     .filter(inv => inv.month === currentMonthNum && inv.year === currentYear)
     .reduce((s, inv) => s + inv.total_amount, 0);
@@ -51,9 +63,11 @@ export default function HomePage() {
     .sort((a, b) => a.due_day - b.due_day);
 
   const totalUpcoming = futureRecurringTotal;
-  const remaining = (account?.monthly_income ?? 0) - totalSpent - totalUpcoming;
+  // Use incomes if available, otherwise fall back to monthly_income
+  const totalRevenue = monthlyIncomeTotal > 0 ? monthlyIncomeTotal : (account?.monthly_income ?? 0);
+  const remaining = totalRevenue - totalSpent - totalUpcoming;
 
-  const hasData = expenses.length > 0 || recurringBills.length > 0 || cards.length > 0;
+  const hasData = expenses.length > 0 || recurringBills.length > 0 || cards.length > 0 || incomes.length > 0;
 
   return (
     <div className="space-y-5 animate-fade-in">
@@ -63,12 +77,15 @@ export default function HomePage() {
           <p className="text-sm text-muted-foreground">Olá, {profile?.name || 'Usuário'} 👋</p>
           <h1 className="text-xl font-bold capitalize">{formatMonth(currentMonth)}</h1>
         </div>
+        <Button variant="outline" size="sm" onClick={() => navigate('/add-income')}>
+          <DollarSign className="h-4 w-4 mr-1" /> Entrada
+        </Button>
       </div>
 
       {/* Balance Card */}
       <Card className="p-5 bg-primary text-primary-foreground">
-        <p className="text-sm opacity-80">Renda mensal</p>
-        <p className="text-3xl font-bold mt-1">{formatCurrency(account?.monthly_income ?? 0)}</p>
+        <p className="text-sm opacity-80">Receitas do mês</p>
+        <p className="text-3xl font-bold mt-1">{formatCurrency(totalRevenue)}</p>
         {hasData && (
           <div className="flex items-center gap-3 mt-3 text-sm opacity-80 flex-wrap">
             <span>Gasto: {formatCurrency(totalSpent)}</span>
@@ -77,7 +94,7 @@ export default function HomePage() {
               <span>A pagar: {formatCurrency(totalUpcoming)}</span>
             </>}
             <span>•</span>
-            <span>Restante: {formatCurrency(remaining)}</span>
+            <span>Saldo: {formatCurrency(remaining)}</span>
           </div>
         )}
       </Card>
@@ -91,12 +108,17 @@ export default function HomePage() {
           <div>
             <p className="font-semibold text-sm">Tudo pronto para começar!</p>
             <p className="text-xs text-muted-foreground mt-1">
-              Adicione seu primeiro gasto para ver os cálculos e resumos financeiros aqui.
+              Adicione seu primeiro gasto ou entrada para ver os cálculos e resumos financeiros aqui.
             </p>
           </div>
-          <Button size="sm" onClick={() => navigate('/add-expense')}>
-            <Plus className="h-4 w-4 mr-1" /> Adicionar gasto
-          </Button>
+          <div className="flex gap-2">
+            <Button size="sm" onClick={() => navigate('/add-expense')}>
+              <Plus className="h-4 w-4 mr-1" /> Gasto
+            </Button>
+            <Button size="sm" variant="outline" onClick={() => navigate('/add-income')}>
+              <DollarSign className="h-4 w-4 mr-1" /> Entrada
+            </Button>
+          </div>
         </Card>
       )}
 
@@ -104,19 +126,45 @@ export default function HomePage() {
       {hasData && (
         <div className="grid grid-cols-2 gap-3">
           <Card className="p-4 cursor-pointer hover:shadow-md transition-shadow" onClick={() => navigate('/summary')}>
-            <div className="flex items-center gap-2 text-muted-foreground mb-1">
-              <Wallet className="h-4 w-4" />
-              <span className="text-xs font-medium">Total gasto</span>
+            <div className="flex items-center gap-2 text-economy mb-1">
+              <ArrowDownCircle className="h-4 w-4" />
+              <span className="text-xs font-medium">Receitas</span>
             </div>
-            <p className="text-lg font-bold">{formatCurrency(totalSpent)}</p>
+            <p className="text-lg font-bold text-economy">{formatCurrency(totalRevenue)}</p>
           </Card>
           <Card className="p-4 cursor-pointer hover:shadow-md transition-shadow" onClick={() => navigate('/summary')}>
-            <div className="flex items-center gap-2 text-muted-foreground mb-1">
-              <CalendarClock className="h-4 w-4" />
-              <span className="text-xs font-medium">A pagar</span>
+            <div className="flex items-center gap-2 text-increase mb-1">
+              <ArrowUpCircle className="h-4 w-4" />
+              <span className="text-xs font-medium">Despesas</span>
             </div>
-            <p className="text-lg font-bold">{formatCurrency(totalUpcoming)}</p>
+            <p className="text-lg font-bold text-increase">{formatCurrency(totalSpent)}</p>
           </Card>
+        </div>
+      )}
+
+      {/* Recent incomes */}
+      {hasData && monthIncomes.length > 0 && (
+        <div>
+          <div className="flex items-center justify-between mb-2">
+            <h2 className="text-sm font-semibold text-muted-foreground">Entradas do mês</h2>
+            <button onClick={() => navigate('/summary')} className="text-xs text-primary font-medium">Ver resumo</button>
+          </div>
+          <div className="space-y-2">
+            {monthIncomes.slice(0, 3).map(inc => (
+              <Card key={inc.id} className="p-3 flex items-center justify-between">
+                <div className="flex items-center gap-3">
+                  <div className="h-8 w-8 rounded-full bg-economy/10 flex items-center justify-center">
+                    <DollarSign className="h-4 w-4 text-economy" />
+                  </div>
+                  <div>
+                    <p className="text-sm font-medium">{inc.description}</p>
+                    <p className="text-xs text-muted-foreground">{INCOME_TYPE_LABELS[inc.type] || inc.type}</p>
+                  </div>
+                </div>
+                <p className="text-sm font-semibold text-economy">{formatCurrency(inc.amount)}</p>
+              </Card>
+            ))}
+          </div>
         </div>
       )}
 
