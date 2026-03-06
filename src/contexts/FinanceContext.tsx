@@ -128,8 +128,8 @@ interface FinanceContextType {
   }) => Promise<void>;
   deleteExpense: (id: string) => Promise<void>;
   // Incomes
-  addIncome: (inc: { description: string; amount: number; type: string; month: number; year: number; day_of_month: number }) => Promise<void>;
-  updateIncome: (id: string, inc: { description?: string; amount?: number; type?: string }) => Promise<void>;
+  addIncome: (inc: { description: string; amount: number; type: string; date: string }) => Promise<void>;
+  updateIncome: (id: string, inc: { description?: string; amount?: number; type?: string; date?: string }) => Promise<void>;
   deleteIncome: (id: string) => Promise<void>;
   getIncomesForMonth: (month: number, year: number) => Income[];
   getMonthlyIncomeTotal: (month: number, year: number) => number;
