@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useFinance } from '@/contexts/FinanceContext';
-import { formatCurrency } from '@/lib/finance-utils';
+import { ArrowLeft, DollarSign, CalendarIcon } from 'lucide-react';
 import { ArrowLeft, DollarSign } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
