@@ -8,10 +8,9 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { ArrowLeft, CreditCard, Tag, FileText, Plus, Trash2, LogOut } from 'lucide-react';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
-
+import { toast } from 'sonner';
 export default function SettingsPage() {
-  const { account, updateMonthlyIncome } = useFinance();
-  const { profile, signOut } = useAuth();
+  const { signOut } = useAuth();
   const navigate = useNavigate();
   const [tab, setTab] = useState<'general' | 'cards' | 'categories' | 'bills'>('general');
 
