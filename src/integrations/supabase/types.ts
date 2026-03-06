@@ -255,6 +255,53 @@ export type Database = {
           },
         ]
       }
+      incomes: {
+        Row: {
+          account_id: string | null
+          amount: number
+          created_at: string | null
+          day_of_month: number | null
+          description: string
+          id: string
+          is_recurring: boolean | null
+          month: number | null
+          type: string | null
+          year: number | null
+        }
+        Insert: {
+          account_id?: string | null
+          amount: number
+          created_at?: string | null
+          day_of_month?: number | null
+          description: string
+          id?: string
+          is_recurring?: boolean | null
+          month?: number | null
+          type?: string | null
+          year?: number | null
+        }
+        Update: {
+          account_id?: string | null
+          amount?: number
+          created_at?: string | null
+          day_of_month?: number | null
+          description?: string
+          id?: string
+          is_recurring?: boolean | null
+          month?: number | null
+          type?: string | null
+          year?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "incomes_account_id_fkey"
+            columns: ["account_id"]
+            isOneToOne: false
+            referencedRelation: "accounts"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       installments: {
         Row: {
           account_id: string
@@ -491,8 +538,36 @@ export type Database = {
         }
         Relationships: []
       }
+      monthly_income_summary: {
+        Row: {
+          account_id: string | null
+          month: number | null
+          total_income: number | null
+          year: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "incomes_account_id_fkey"
+            columns: ["account_id"]
+            isOneToOne: false
+            referencedRelation: "accounts"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
     }
     Functions: {
+      create_card_installments: {
+        Args: {
+          p_account: string
+          p_amount: number
+          p_card: string
+          p_category: string
+          p_description: string
+          p_installments: number
+        }
+        Returns: undefined
+      }
       create_installments: {
         Args: {
           p_account: string
@@ -515,6 +590,8 @@ export type Database = {
         Returns: string
       }
       delete_old_financial_data: { Args: never; Returns: undefined }
+      generate_monthly_recurring_bills: { Args: never; Returns: undefined }
+      generate_recurring_expenses: { Args: never; Returns: undefined }
       get_card_available_limit: { Args: { p_card: string }; Returns: number }
       get_card_used_limit: { Args: { p_card: string }; Returns: number }
       user_belongs_to_account: {
