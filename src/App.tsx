@@ -17,6 +17,7 @@ import CaixinhaPage from "./pages/CaixinhaPage";
 import SettingsPage from "./pages/SettingsPage";
 import CardDetailPage from "./pages/CardDetailPage";
 import AddIncomePage from "./pages/AddIncomePage";
+import PaymentsPage from "./pages/PaymentsPage";
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();

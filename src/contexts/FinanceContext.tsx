@@ -343,9 +343,11 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
       const card = cards.find(c => c.id === exp.card_id);
       const closingDay = card?.closing_day ?? 25;
 
+      // If purchase_day <= closing_day → invoice of SAME month
+      // If purchase_day > closing_day → invoice of NEXT month
       const firstInvoiceDate = purchaseDate.getDate() > closingDay
-        ? new Date(purchaseDate.getFullYear(), purchaseDate.getMonth() + 2, 1)
-        : new Date(purchaseDate.getFullYear(), purchaseDate.getMonth() + 1, 1);
+        ? new Date(purchaseDate.getFullYear(), purchaseDate.getMonth() + 1, 1)
+        : new Date(purchaseDate.getFullYear(), purchaseDate.getMonth(), 1);
 
       const { error: installError } = await supabase.rpc('create_installments', {
         p_account: accountId,
