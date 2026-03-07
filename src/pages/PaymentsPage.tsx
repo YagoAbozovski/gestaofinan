@@ -4,7 +4,7 @@ import { formatCurrency, getCurrentMonth } from '@/lib/finance-utils';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { CreditCard, FileText, Check, AlertCircle, ArrowLeft } from 'lucide-react';
+import { CreditCard, FileText, Check, AlertCircle, ArrowLeft, ChevronDown, ChevronRight } from 'lucide-react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { toast } from 'sonner';
 import { useNavigate } from 'react-router-dom';
@@ -19,17 +19,33 @@ interface PaymentItem {
   type: 'invoice' | 'bill';
   status: PaymentStatus;
   amountPaid: number;
-  sourceId: string; // invoice id or bill id
+  sourceId: string;
+  installmentInfo?: string; // e.g. "3/10"
+}
+
+function getDayLabel(dueDay: number, now: Date): string {
+  const today = now.getDate();
+  const month = now.getMonth();
+  const year = now.getFullYear();
+
+  if (dueDay === today) return 'Hoje';
+
+  const tomorrow = new Date(year, month, today + 1);
+  if (dueDay === tomorrow.getDate() && tomorrow.getMonth() === month) return 'Amanhã';
+
+  const months = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
+  return `${String(dueDay).padStart(2, '0')} ${months[month]}`;
 }
 
 export default function PaymentsPage() {
-  const { invoices, cards, recurringBills, markBillPaid, unmarkBillPaid } = useFinance();
+  const { invoices, cards, recurringBills, installments, markBillPaid, unmarkBillPaid } = useFinance();
   const navigate = useNavigate();
   const now = new Date();
   const currentMonthNum = now.getMonth() + 1;
   const currentYear = now.getFullYear();
   const currentMonth = getCurrentMonth();
 
+  const [expandedDay, setExpandedDay] = useState<number | null>(null);
   const [partialDialogOpen, setPartialDialogOpen] = useState(false);
   const [selectedPayment, setSelectedPayment] = useState<PaymentItem | null>(null);
   const [partialAmount, setPartialAmount] = useState('');
@@ -41,6 +57,11 @@ export default function PaymentsPage() {
     .map(inv => {
       const card = cards.find(c => c.id === inv.card_id);
       const status: PaymentStatus = inv.status === 'paid' ? 'paid' : inv.amount_paid > 0 ? 'partial' : 'pending';
+      // Find installment info for this invoice
+      const invInstallments = installments.filter(i => i.invoice_id === inv.id);
+      const installmentInfo = invInstallments.length > 0
+        ? `${invInstallments[0].installment_number}/${invInstallments[0].total_installments}`
+        : undefined;
       return {
         id: `inv-${inv.id}`,
         label: card?.name ?? 'Cartão',
@@ -50,6 +71,7 @@ export default function PaymentsPage() {
         status,
         amountPaid: inv.amount_paid,
         sourceId: inv.id,
+        installmentInfo,
       };
     });
 
@@ -88,12 +110,9 @@ export default function PaymentsPage() {
         await markBillPaid(payment.sourceId, currentMonth);
         toast.success('Conta marcada como paga');
       } else {
-        // For invoices, update status via context
         const { supabase } = await import('@/integrations/supabase/client');
         await supabase.from('invoices').update({ status: 'paid', amount_paid: payment.amount }).eq('id', payment.sourceId);
         toast.success('Fatura marcada como paga');
-        // Trigger refresh
-        const { useFinance: _ } = await import('@/contexts/FinanceContext');
       }
       window.location.reload();
     } catch {
@@ -124,7 +143,6 @@ export default function PaymentsPage() {
         await supabase.from('invoices').update({ status: 'partial', amount_paid: val }).eq('id', selectedPayment.sourceId);
         toast.success('Pagamento parcial registrado');
       } else {
-        // For bills, mark as paid (simplification - bills don't have partial in schema)
         await markBillPaid(selectedPayment.sourceId, currentMonth);
         toast.success('Pagamento registrado');
       }
@@ -156,6 +174,10 @@ export default function PaymentsPage() {
     }
   };
 
+  const toggleDay = (day: number) => {
+    setExpandedDay(prev => prev === day ? null : day);
+  };
+
   return (
     <div className="space-y-5 animate-fade-in">
       <div className="flex items-center gap-3">
@@ -172,92 +194,143 @@ export default function PaymentsPage() {
         <p className="text-xs opacity-60 mt-1">{allPayments.filter(p => p.status !== 'paid').length} pagamentos pendentes</p>
       </Card>
 
-      {/* Grouped by due day */}
+      {/* Grouped by due day - collapsed cards */}
       {Object.keys(grouped).length === 0 && (
         <p className="text-center text-muted-foreground text-sm py-8">Nenhum pagamento para este mês</p>
       )}
 
-      {Object.entries(grouped)
-        .sort(([a], [b]) => Number(a) - Number(b))
-        .map(([day, payments]) => {
-          const dayNum = Number(day);
-          const isToday = dayNum === now.getDate();
-          const isPast = dayNum < now.getDate();
+      <div className="space-y-3">
+        {Object.entries(grouped)
+          .sort(([a], [b]) => Number(a) - Number(b))
+          .map(([day, payments]) => {
+            const dayNum = Number(day);
+            const isExpanded = expandedDay === dayNum;
+            const dayTotal = payments.reduce((s, p) => s + (p.status === 'partial' ? p.amount - p.amountPaid : p.status === 'paid' ? 0 : p.amount), 0);
+            const allPaid = payments.every(p => p.status === 'paid');
+            const label = getDayLabel(dayNum, now);
+            const isPast = dayNum < now.getDate();
 
-          return (
-            <div key={day}>
-              <h2 className="text-xs font-semibold text-muted-foreground mb-2">
-                {isToday ? '📌 HOJE' : isPast ? `Dia ${day} (vencido)` : `Dia ${day}`}
-              </h2>
-              <div className="space-y-2">
-                {payments.map(payment => (
-                  <Card key={payment.id} className={`p-4 ${payment.status === 'paid' ? 'opacity-60' : ''}`}>
-                    <div className="flex items-center justify-between mb-2">
-                      <div className="flex items-center gap-3">
-                        <div className={`h-8 w-8 rounded-full flex items-center justify-center ${
-                          payment.type === 'invoice' ? 'bg-accent' : 'bg-secondary'
-                        }`}>
-                          {payment.type === 'invoice'
-                            ? <CreditCard className="h-4 w-4 text-accent-foreground" />
-                            : <FileText className="h-4 w-4 text-secondary-foreground" />
-                          }
-                        </div>
-                        <div>
-                          <p className="text-sm font-medium">{payment.label}</p>
-                          <p className="text-xs text-muted-foreground">
-                            {payment.status === 'paid' && '✅ Pago'}
-                            {payment.status === 'partial' && `⚠️ Parcial: ${formatCurrency(payment.amountPaid)} de ${formatCurrency(payment.amount)}`}
-                            {payment.status === 'pending' && `Vence dia ${payment.dueDay}`}
-                          </p>
-                        </div>
-                      </div>
-                      <p className={`text-sm font-bold ${payment.status === 'paid' ? 'line-through text-muted-foreground' : ''}`}>
-                        {formatCurrency(payment.status === 'partial' ? payment.amount - payment.amountPaid : payment.amount)}
+            return (
+              <Card
+                key={day}
+                className={`overflow-hidden transition-all ${allPaid ? 'opacity-60' : ''}`}
+              >
+                {/* Collapsed header - always visible */}
+                <button
+                  onClick={() => toggleDay(dayNum)}
+                  className="w-full p-4 flex items-center justify-between text-left"
+                >
+                  <div className="flex items-center gap-3">
+                    <div className={`h-10 w-10 rounded-full flex items-center justify-center text-xs font-bold ${
+                      isPast && !allPaid
+                        ? 'bg-destructive/10 text-destructive'
+                        : allPaid
+                          ? 'bg-muted text-muted-foreground'
+                          : 'bg-primary/10 text-primary'
+                    }`}>
+                      {dayNum}
+                    </div>
+                    <div>
+                      <p className="text-sm font-semibold">{label}</p>
+                      <p className="text-xs text-muted-foreground">
+                        {payments.length} {payments.length === 1 ? 'pagamento' : 'pagamentos'}
+                        {allPaid && ' • ✅ Todos pagos'}
                       </p>
                     </div>
+                  </div>
+                  <div className="flex items-center gap-3">
+                    <div className="text-right">
+                      <p className={`text-sm font-bold ${allPaid ? 'line-through text-muted-foreground' : ''}`}>
+                        {formatCurrency(dayTotal)}
+                      </p>
+                    </div>
+                    {isExpanded
+                      ? <ChevronDown className="h-4 w-4 text-muted-foreground" />
+                      : <ChevronRight className="h-4 w-4 text-muted-foreground" />
+                    }
+                  </div>
+                </button>
 
-                    {payment.status !== 'paid' && (
-                      <div className="flex gap-2 mt-2">
-                        <Button
-                          size="sm"
-                          variant="default"
-                          className="flex-1 h-8 text-xs"
-                          onClick={() => handleMarkPaid(payment)}
-                          disabled={saving}
-                        >
-                          <Check className="h-3 w-3 mr-1" /> Pago
-                        </Button>
-                        {payment.type === 'invoice' && (
+                {/* Expanded details */}
+                {isExpanded && (
+                  <div className="border-t px-4 pb-4 pt-3 space-y-3">
+                    {payments.map(payment => (
+                      <div
+                        key={payment.id}
+                        className={`rounded-lg border p-3 ${payment.status === 'paid' ? 'opacity-60 bg-muted/30' : 'bg-background'}`}
+                      >
+                        <div className="flex items-center justify-between mb-1">
+                          <div className="flex items-center gap-2">
+                            <div className={`h-7 w-7 rounded-full flex items-center justify-center ${
+                              payment.type === 'invoice' ? 'bg-accent' : 'bg-secondary'
+                            }`}>
+                              {payment.type === 'invoice'
+                                ? <CreditCard className="h-3.5 w-3.5 text-accent-foreground" />
+                                : <FileText className="h-3.5 w-3.5 text-secondary-foreground" />
+                              }
+                            </div>
+                            <div>
+                              <p className="text-sm font-medium">{payment.label}</p>
+                              {payment.installmentInfo && (
+                                <p className="text-xs text-muted-foreground">Parcela {payment.installmentInfo}</p>
+                              )}
+                              {payment.status === 'paid' && (
+                                <p className="text-xs text-green-600">✅ Pago</p>
+                              )}
+                              {payment.status === 'partial' && (
+                                <p className="text-xs text-amber-600">⚠️ Parcial: {formatCurrency(payment.amountPaid)}</p>
+                              )}
+                            </div>
+                          </div>
+                          <p className={`text-sm font-bold ${payment.status === 'paid' ? 'line-through text-muted-foreground' : ''}`}>
+                            {formatCurrency(payment.status === 'partial' ? payment.amount - payment.amountPaid : payment.amount)}
+                          </p>
+                        </div>
+
+                        {payment.status !== 'paid' && (
+                          <div className="flex gap-2 mt-2">
+                            <Button
+                              size="sm"
+                              variant="default"
+                              className="flex-1 h-8 text-xs"
+                              onClick={() => handleMarkPaid(payment)}
+                              disabled={saving}
+                            >
+                              <Check className="h-3 w-3 mr-1" /> Pago
+                            </Button>
+                            {payment.type === 'invoice' && (
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                className="flex-1 h-8 text-xs"
+                                onClick={() => handlePartialPaid(payment)}
+                                disabled={saving}
+                              >
+                                <AlertCircle className="h-3 w-3 mr-1" /> Parcial
+                              </Button>
+                            )}
+                          </div>
+                        )}
+
+                        {payment.status === 'paid' && (
                           <Button
                             size="sm"
-                            variant="outline"
-                            className="flex-1 h-8 text-xs"
-                            onClick={() => handlePartialPaid(payment)}
+                            variant="ghost"
+                            className="w-full h-7 text-xs text-muted-foreground mt-1"
+                            onClick={() => handleUnmark(payment)}
                             disabled={saving}
                           >
-                            <AlertCircle className="h-3 w-3 mr-1" /> Pago parcial
+                            Desfazer pagamento
                           </Button>
                         )}
                       </div>
-                    )}
-
-                    {payment.status === 'paid' && (
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        className="w-full h-7 text-xs text-muted-foreground mt-1"
-                        onClick={() => handleUnmark(payment)}
-                        disabled={saving}
-                      >
-                        Desfazer pagamento
-                      </Button>
-                    )}
-                  </Card>
-                ))}
-              </div>
-            </div>
-          );
-        })}
+                    ))}
+                  </div>
+                )}
+              </Card>
+            );
+          })}
+      </div>
 
       {/* Partial payment dialog */}
       <Dialog open={partialDialogOpen} onOpenChange={setPartialDialogOpen}>
