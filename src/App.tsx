@@ -54,6 +54,7 @@ function AppRoutes() {
           <Route path="/settings" element={<SettingsPage />} />
           <Route path="/card/:id" element={<CardDetailPage />} />
           <Route path="/add-income" element={<AddIncomePage />} />
+          <Route path="/payments" element={<PaymentsPage />} />
           <Route path="*" element={<Navigate to="/dashboard" replace />} />
         </Routes>
       </AppLayout>
