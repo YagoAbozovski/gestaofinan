@@ -1,11 +1,11 @@
 import { useLocation, useNavigate } from 'react-router-dom';
-import { Home, PlusCircle, BarChart3, TrendingUp, PiggyBank, Settings } from 'lucide-react';
+import { Home, BarChart3, Receipt, PiggyBank, Settings } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 const navItems = [
   { path: '/dashboard', icon: Home, label: 'Home' },
   { path: '/summary', icon: BarChart3, label: 'Resumo' },
-  { path: '/savings', icon: TrendingUp, label: 'Economia' },
+  { path: '/payments', icon: Receipt, label: 'Pagamentos' },
   { path: '/caixinha', icon: PiggyBank, label: 'Caixinha' },
   { path: '/settings', icon: Settings, label: 'Config' },
 ];
