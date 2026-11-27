@@ -26,7 +26,21 @@ export interface RecurringBill {
   amount: number;
   due_day: number;
   paidMonths: string[]; // YYYY-MM
+  payments: { paid_month: string; amount_paid: number | null }[];
 }
+
+export interface IncomeSource {
+  id: string;
+  account_id: string;
+  name: string;
+  amount: number;
+  kind: 'fixed' | 'variable';
+  receive_day: number | null;
+  receive_date: string | null;
+  active: boolean;
+  description: string | null;
+}
+export type IncomeSourceInput = Omit<IncomeSource, 'id' | 'account_id'>;
 
 export interface Expense {
   id: string;
@@ -78,6 +92,9 @@ export interface Income {
   day_of_month: number | null;
   is_recurring: boolean | null;
   created_at: string;
+  status: string;
+  notes: string | null;
+  source_id: string | null;
 }
 
 export interface CaixinhaDeposit {
@@ -103,6 +120,13 @@ interface FinanceContextType {
   installments: Installment[];
   invoices: Invoice[];
   incomes: Income[];
+  incomeSources: IncomeSource[];
+  addIncomeSource: (s: IncomeSourceInput) => Promise<void>;
+  updateIncomeSource: (id: string, s: Partial<IncomeSourceInput>) => Promise<void>;
+  deleteIncomeSource: (id: string) => Promise<void>;
+  confirmSourceReceived: (source: IncomeSource, date: string, amount: number) => Promise<void>;
+  setIncomeStatus: (id: string, status: 'expected' | 'received') => Promise<void>;
+  payBill: (id: string, month: string, amountPaid: number | null) => Promise<void>;
   caixinhaDeposits: CaixinhaDeposit[];
   loading: boolean;
   // Cards
@@ -128,7 +152,7 @@ interface FinanceContextType {
   }) => Promise<void>;
   deleteExpense: (id: string) => Promise<void>;
   // Incomes
-  addIncome: (inc: { description: string; amount: number; type: string; date: string }) => Promise<void>;
+  addIncome: (inc: { description: string; amount: number; type: string; date: string; status?: 'expected' | 'received'; notes?: string }) => Promise<void>;
   updateIncome: (id: string, inc: { description?: string; amount?: number; type?: string; date?: string }) => Promise<void>;
   deleteIncome: (id: string) => Promise<void>;
   getIncomesForMonth: (month: number, year: number) => Income[];
@@ -161,6 +185,7 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
   const [installments, setInstallments] = useState<Installment[]>([]);
   const [invoices, setInvoices] = useState<Invoice[]>([]);
   const [incomes, setIncomes] = useState<Income[]>([]);
+  const [incomeSources, setIncomeSources] = useState<IncomeSource[]>([]);
   const [caixinhaDeposits, setCaixinhaDeposits] = useState<CaixinhaDeposit[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -214,6 +239,7 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
         { data: invoicesData },
         { data: caixData },
         { data: incomesData },
+        { data: sourcesData },
       ] = await Promise.all([
         supabase.from('cards').select('*').eq('account_id', accountId).order('created_at'),
         supabase.from('categories').select('*').eq('account_id', accountId).order('name'),
@@ -224,7 +250,9 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
         supabase.from('invoices').select('*').eq('account_id', accountId),
         supabase.from('caixinha_deposits').select('*').eq('account_id', accountId).order('date', { ascending: false }),
         supabase.from('incomes').select('*').eq('account_id', accountId).order('created_at', { ascending: false }),
+        supabase.from('income_sources').select('*').eq('account_id', accountId).order('created_at'),
       ]);
+      if (sourcesData) setIncomeSources(sourcesData as IncomeSource[]);
 
       if (cardsData) setCards(cardsData as Card[]);
       if (catsData) setCategories(catsData as Category[]);
@@ -232,6 +260,7 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
         const bills = (billsData as any[]).map(b => ({
           ...b,
           paidMonths: paymentsData.filter((p: any) => p.bill_id === b.id).map((p: any) => p.paid_month),
+          payments: paymentsData.filter((p: any) => p.bill_id === b.id).map((p: any) => ({ paid_month: p.paid_month, amount_paid: p.amount_paid })),
         }));
         setRecurringBills(bills);
       }
@@ -294,6 +323,50 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
   const markBillPaid = async (id: string, month: string) => {
     const { error } = await supabase.from('bill_payments').upsert({ bill_id: id, paid_month: month });
     if (error) throw new Error('Não foi possível marcar a conta como paga.');
+    await loadAll();
+  };
+
+  const payBill = async (id: string, month: string, amountPaid: number | null) => {
+    const { error } = await supabase.from('bill_payments').upsert({ bill_id: id, paid_month: month, amount_paid: amountPaid, paid_at: new Date().toISOString() }, { onConflict: 'bill_id,paid_month' });
+    if (error) throw new Error('Não foi possível registrar o pagamento.');
+    await loadAll();
+  };
+
+  // Income sources
+  const addIncomeSource = async (src: IncomeSourceInput) => {
+    if (!accountId) throw new Error('Conta não encontrada.');
+    const { error } = await supabase.from('income_sources').insert({ ...src, account_id: accountId });
+    if (error) throw new Error('Não foi possível salvar a fonte de renda.');
+    await loadAll();
+  };
+  const updateIncomeSource = async (id: string, src: Partial<IncomeSourceInput>) => {
+    const { error } = await supabase.from('income_sources').update(src).eq('id', id);
+    if (error) throw new Error('Não foi possível atualizar a fonte de renda.');
+    await loadAll();
+  };
+  const deleteIncomeSource = async (id: string) => {
+    const { error } = await supabase.from('income_sources').delete().eq('id', id);
+    if (error) throw new Error('Não foi possível excluir a fonte de renda.');
+    await loadAll();
+  };
+  const confirmSourceReceived = async (source: IncomeSource, dateStr: string, amount: number) => {
+    if (!accountId) throw new Error('Conta não encontrada.');
+    const d = new Date(`${dateStr}T00:00:00`);
+    const { error } = await supabase.from('incomes').insert({
+      account_id: accountId, source_id: source.id, description: source.name, amount,
+      type: source.kind === 'fixed' ? 'salary' : 'extra', status: 'received', date: dateStr,
+      received_at: new Date().toISOString(), month: d.getMonth() + 1, year: d.getFullYear(), day_of_month: d.getDate(),
+    });
+    if (error) throw new Error(error.code === '23505' ? 'Esta renda já foi confirmada neste mês.' : 'Não foi possível confirmar o recebimento.');
+    await loadAll();
+  };
+  const setIncomeStatus = async (id: string, status: 'expected' | 'received') => {
+    const inc = incomes.find(i => i.id === id);
+    // A confirmed fixed source goes back to forecast by removing its record.
+    const { error } = inc?.source_id && status === 'expected'
+      ? await supabase.from('incomes').delete().eq('id', id)
+      : await supabase.from('incomes').update({ status, received_at: status === 'received' ? new Date().toISOString() : null }).eq('id', id);
+    if (error) throw new Error('Não foi possível atualizar a entrada.');
     await loadAll();
   };
 
@@ -391,7 +464,7 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
   };
 
   // Incomes
-  const addIncome = async (inc: { description: string; amount: number; type: string; date: string }) => {
+  const addIncome = async (inc: { description: string; amount: number; type: string; date: string; status?: 'expected' | 'received'; notes?: string }) => {
     if (!accountId) throw new Error('Conta não encontrada.');
 
     const date = new Date(`${inc.date}T00:00:00`);
@@ -403,6 +476,10 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
       month: date.getMonth() + 1,
       year: date.getFullYear(),
       day_of_month: date.getDate(),
+      date: inc.date,
+      status: inc.status ?? 'received',
+      notes: inc.notes || null,
+      received_at: (inc.status ?? 'received') === 'received' ? new Date().toISOString() : null,
       created_at: new Date().toISOString(),
     });
 
@@ -421,6 +498,7 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
       payload.month = date.getMonth() + 1;
       payload.year = date.getFullYear();
       payload.day_of_month = date.getDate();
+      payload.date = inc.date;
     }
 
     const { error } = await supabase.from('incomes').update(payload).eq('id', id);
@@ -440,7 +518,7 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
 
   const getMonthlyIncomeTotal = useCallback((month: number, year: number) => {
     return incomes
-      .filter(i => i.month === month && i.year === year)
+      .filter(i => i.month === month && i.year === year && i.status !== 'expected')
       .reduce((s, i) => s + i.amount, 0);
   }, [incomes]);
 
@@ -516,6 +594,7 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
   return (
     <FinanceContext.Provider value={{
       account, cards, categories, recurringBills, expenses, installments, invoices, incomes, caixinhaDeposits, loading,
+      incomeSources, addIncomeSource, updateIncomeSource, deleteIncomeSource, confirmSourceReceived, setIncomeStatus, payBill,
       addCard, deleteCard, addCategory, deleteCategory,
       addRecurringBill, deleteRecurringBill, markBillPaid, unmarkBillPaid,
       addExpense, deleteExpense,

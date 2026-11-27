@@ -40,18 +40,21 @@ export type Database = {
       }
       bill_payments: {
         Row: {
+          amount_paid: number | null
           bill_id: string
           id: string
           paid_at: string
           paid_month: string
         }
         Insert: {
+          amount_paid?: number | null
           bill_id: string
           id?: string
           paid_at?: string
           paid_month: string
         }
         Update: {
+          amount_paid?: number | null
           bill_id?: string
           id?: string
           paid_at?: string
@@ -255,16 +258,68 @@ export type Database = {
           },
         ]
       }
+      income_sources: {
+        Row: {
+          account_id: string
+          active: boolean
+          amount: number
+          created_at: string
+          description: string | null
+          id: string
+          kind: string
+          name: string
+          receive_date: string | null
+          receive_day: number | null
+        }
+        Insert: {
+          account_id: string
+          active?: boolean
+          amount?: number
+          created_at?: string
+          description?: string | null
+          id?: string
+          kind?: string
+          name: string
+          receive_date?: string | null
+          receive_day?: number | null
+        }
+        Update: {
+          account_id?: string
+          active?: boolean
+          amount?: number
+          created_at?: string
+          description?: string | null
+          id?: string
+          kind?: string
+          name?: string
+          receive_date?: string | null
+          receive_day?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "income_sources_account_id_fkey"
+            columns: ["account_id"]
+            isOneToOne: false
+            referencedRelation: "accounts"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       incomes: {
         Row: {
           account_id: string | null
           amount: number
           created_at: string | null
+          date: string | null
           day_of_month: number | null
           description: string
           id: string
           is_recurring: boolean | null
           month: number | null
+          notes: string | null
+          received_at: string | null
+          source_id: string | null
+          status: string
           type: string | null
           year: number | null
         }
@@ -272,11 +327,16 @@ export type Database = {
           account_id?: string | null
           amount: number
           created_at?: string | null
+          date?: string | null
           day_of_month?: number | null
           description: string
           id?: string
           is_recurring?: boolean | null
           month?: number | null
+          notes?: string | null
+          received_at?: string | null
+          source_id?: string | null
+          status?: string
           type?: string | null
           year?: number | null
         }
@@ -284,11 +344,16 @@ export type Database = {
           account_id?: string | null
           amount?: number
           created_at?: string | null
+          date?: string | null
           day_of_month?: number | null
           description?: string
           id?: string
           is_recurring?: boolean | null
           month?: number | null
+          notes?: string | null
+          received_at?: string | null
+          source_id?: string | null
+          status?: string
           type?: string | null
           year?: number | null
         }
@@ -298,6 +363,13 @@ export type Database = {
             columns: ["account_id"]
             isOneToOne: false
             referencedRelation: "accounts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "incomes_source_id_fkey"
+            columns: ["source_id"]
+            isOneToOne: false
+            referencedRelation: "income_sources"
             referencedColumns: ["id"]
           },
         ]
